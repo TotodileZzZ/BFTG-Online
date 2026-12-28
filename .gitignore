@@ -1,0 +1,16 @@
+# capturas têm o accessToken/dados pessoais — NUNCA versionar
+capturas/
+
+# artefatos de build do plugin
+build/
+*.o
+*.elf
+*.oelf
+*.stub.a
+
+# python
+__pycache__/
+*.pyc
+
+# logs
+*.log
