@@ -6,7 +6,7 @@ Servidor de fãs que substitui o backend oficial da **nWay** no *Power Rangers: 
 > Projeto pessoal, para consoles com jailbreak e cópias próprias. Não inclui o jogo nem libera DLC.
 > Só refaz o protocolo de rede para preservar o modo online.
 
-## Situação (28/12/2026)
+## Situação (29/12/2026)
 
 | | PC (Steam) | PS4 (GoldHEN) | PS5 |
 |---|---|---|---|
@@ -14,12 +14,18 @@ Servidor de fãs que substitui o backend oficial da **nWay** no *Power Rangers: 
 | Salas (criar, procurar, entrar, chat) | ✅ | ✅ | falta testar |
 | Luta por sala, PC × PS4 | ✅ | ✅ | falta testar |
 | Ranqueada, PC × PS4 | ✅ | ✅ | falta testar |
-| 8 lutas de classificação | feito, falta testar no jogo | feito, falta testar no jogo | |
+| 8 lutas de classificação | ✅ | ✅ | falta testar |
+| Placar e perfil | ✅ | ✅ | falta testar |
 
 Nada disso passa pela nWay. Testado com a versão **2.9.2** do jogo.
 
 **Valores estimados** (nunca gravados no oficial): o XP da vitória em sala (100) e a liga que alguns resultados da
 classificação dão. Vieram do oficial: 540 de XP por vitória ranqueada, 12 por derrota, ±1 troféu e a tabela de ligas.
+
+**Diferente do oficial de propósito:** a tabela de ligas vai em ordem. O jogo pega a liga pela posição na lista, e o
+oficial mandava fora de ordem, o que mostrava o nome errado (Ouro IV no lugar de Ouro II).
+
+**Defeito do próprio jogo:** os 4 quadros brancos do perfil só mostram o título. O valor é escrito, mas não aparece.
 
 **Não tem:** lista de amigos da nWayPlay.
 

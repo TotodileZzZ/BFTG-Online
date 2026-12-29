@@ -27,6 +27,7 @@ def dado(nome):
 
 
 VERSAO, LIGAS, MENSAGENS, NIVEIS = dado("version"), dado("league"), dado("message"), dado("hero_level")
+LIGAS["leagues"].sort(key=lambda x: x["id"])    # o jogo pega a liga pela POSICAO; o oficial mandava fora de ordem e mostrava o nome errado
 TEMPORADA, HEROIS = dado("season"), dado("heroes")
 
 
@@ -131,9 +132,17 @@ def juntar(a, b):
     return b if b not in (None, "") else a
 
 
+def historico(d):
+    """A tela de perfil le trofeus e liga daqui, e nao de user_stats: a temporada atual precisa andar junto."""
+    t, u, h = temporada(), d["user_stats"], d["pvp_info"].get("season_history") or {}
+    k = str(t["season_now"])
+    if k not in h and not u["latest_season_played"]: return h
+    return {**h, k: {"bonus_points": u["bonus_points"], "league": u["league_id"], "rank": u["rank"], "season_number": t["season_number"], "trophies": u["trophies"]}}
+
+
 def publico(pid, d, completo=False):
     est = dict(d["user_stats"], latest_season_id=temporada()["season_now"])
-    r = {"pid": pid, "profile": d["profile"], "play_stats": d["play_stats"], "pvp_info": d["pvp_info"], "user_stats": est}
+    r = {"pid": pid, "profile": d["profile"], "play_stats": d["play_stats"], "pvp_info": dict(d["pvp_info"], season_history=historico(d)), "user_stats": est}
     if completo: r["heroes"] = d["heroes"]
     return r
 
@@ -199,6 +208,8 @@ def p_login(p):
         t = secrets.token_urlsafe(48)
         p.b.grava("DELETE FROM sessoes WHERE vista<?", int(time.time()) - SESSAO_VALE)
         p.b.grava("INSERT INTO sessoes VALUES(?,?,?,?,?)", sha(t), pid, texto(p.c.get("device_id"), 128), p.ip, int(time.time()))
+        merc = texto(p.c.get("market"), 12).lower(); d = p.b.dados(pid)
+        if merc and d.get("mercado") != merc: d["mercado"] = merc; p.b.salvar(pid, d)
     log(f"LOGIN {pid[:3]}... {texto(p.c.get('market'), 12)} {texto(p.c.get('version'), 20)} de {p.ip}")
     return {"result": 0, "data": {"access_token": t, "compatible_patch_version": -1, "login_key": chave,
             "need_update_nwayplay_login_key": False, "nwayplay_link": False, "nwayplay_login_key": "", "pid": pid,
@@ -278,11 +289,51 @@ def p_crossplay(p):
     return p.ok()
 
 
+def time_valido(t):
+    """Os herois de um time no formato do placar, ou None se nao forem 3 conhecidos."""
+    hs = t.get("heroes") if isinstance(t, dict) else None
+    if not isinstance(hs, list) or len(hs) < 3: return None
+    r = []
+    for h in hs[:3]:
+        if not isinstance(h, dict) or type(h.get("hero_id")) is not int or h["hero_id"] not in HEROIS: return None
+        r.append({"color_id": h["color_id"] if h.get("color_id") in (1, 2) else 1, "hero_id": h["hero_id"], "skin_id": texto(h.get("skin_id"), 48) or "Default"})
+    return r
+
+
+def ultimo_time(d):
+    """O placar desenha SEMPRE 3 herois: com a lista vazia o jogo procura um heroi que nao existe e fecha.
+    Quem ainda nao tem time guardado aparece com os 3 herois que mais usou."""
+    t = time_valido({"heroes": d.get("ultimo_time")})
+    if t: return t
+    usados = sorted(HEROIS, key=lambda h: (-sum(d["heroes"].get(str(h), {}).get(k, 0) for k in ("wins", "losses")), h))
+    return [{"color_id": 1, "hero_id": h, "skin_id": "Default"} for h in usados[:3]]
+
+
+def plataforma(canal, d):
+    """Conta trazida da nWay nao tem canal: vale a do ultimo login ou, antes dele, a do progresso salvo."""
+    if canal or d.get("mercado"): return canal or d["mercado"]
+    return "psn" if "ps4" in d["client_data"]["progression_data"] else "steam"
+
+
+def colocados(b):
+    """Quem tem trofeus, do primeiro ao ultimo."""
+    l = [(pid, json.loads(j)) for pid, j in b.todos("SELECT pid, dados FROM contas")]
+    return sorted((x for x in l if x[1]["user_stats"]["trophies"] > 0), key=lambda x: -x[1]["user_stats"]["trophies"])
+
+
+def posicoes(b):
+    """Acerta a posicao de cada um no nosso ranking."""
+    with b.trava:
+        for i, (pid, d) in enumerate(colocados(b)):
+            if d["user_stats"]["rank"] == i + 1: continue
+            d["user_stats"]["rank"] = i + 1; d["pvp_info"]["season_history"] = historico(d); b.salvar(pid, d)
+
+
 def p_placar(p):
     """So quem tem trofeus aparece."""
-    l = [(pid, json.loads(j)) for pid, j in p.b.todos("SELECT pid, dados FROM contas")]
-    l = sorted((x for x in l if x[1]["user_stats"]["trophies"] > 0), key=lambda x: -x[1]["user_stats"]["trophies"])
-    itens = [{"extra_info": {"active_markets": ["steam"], "heroes_used": [], "league_id": d["user_stats"]["league_id"], "market": "steam",
+    canal = dict(p.b.todos("SELECT pid, canal FROM contas"))
+    l = colocados(p.b)
+    itens = [{"extra_info": {"active_markets": [plataforma(canal.get(pid), d)], "heroes_used": ultimo_time(d), "league_id": d["user_stats"]["league_id"], "market": plataforma(canal.get(pid), d),
               "profile": d["profile"], "trophies": d["user_stats"]["trophies"], "user_level": d["user_stats"]["user_level"]},
               "item_id": pid, "item_name": d["profile"]["name"], "movement": 0, "rankChange": 0,
               "score": d["user_stats"]["trophies"]} for pid, d in l[:1000]]
@@ -393,12 +444,14 @@ def aplicar(b, m):
             if k not in d["heroes"]: continue
             xp = (XP_GANHOU if ranq and not cla else XP_SALA) if ganhou else XP_PERDEU; x = d["heroes"][k]; x["hero_xp"] += xp; x["wins" if ganhou else "losses"] += 1
             x["hero_level"] = max(x["hero_level"], nivel(x["hero_xp"])); her[k] = {"draws": 0, "hero_xp": xp, "losses": int(not ganhou), "wins": int(ganhou)}
+        d["ultimo_time"] = time_valido(m.times[pid]) or d.get("ultimo_time")
         u = d["user_stats"]; u["user_level"] = sum(x["hero_level"] for x in d["heroes"].values()); delta = mudou = None
         if ranq: u["latest_season_played"] += 1
         if cla: classificar(d, ganhou)
         elif ranq:
             velho = u["trophies"]; u["trophies"] = max(0, velho + (1 if ganhou else -1)); delta = u["trophies"] - velho
             mudou = liga(u["trophies"]) - u["league_id"]; u["league_id"] += mudou
+        d["pvp_info"]["season_history"] = historico(d)
         d["recent_played"] = ([{"channel": m.perfis[o]["market"], "channel_id": m.perfis[o]["channel_id"], "name": m.perfis[o]["profile"]["name"], "pid": o}]
                               + [x for x in d["recent_played"] if x["pid"] != o])[:10]
         b.salvar(pid, d)
@@ -406,6 +459,7 @@ def aplicar(b, m):
             "bonus_save": False if ranq else None, "bonus_trophies": 0 if ranq else None, "global_match_result": m.vencedor, "heroes": her,
             "league_change": mudou, "league_id": None, "league_used": None, "opponent_medal_change": None, "pid": None, "placement_result": None,
             "pvp_trophies": None, "selection_result": None, "trophies_delta": delta, "user_match_result": 1 if ganhou else 2}
+    if ranq: posicoes(b)
 
 
 def p_match_result(p):
@@ -488,7 +542,7 @@ def main():
     a.add_argument("--porta-arena", type=int, default=26000)
     a.add_argument("--publico", default="", help="endereco a anunciar (vazio = o mesmo que o jogo usou)")
     a = a.parse_args(); PORTAS.update(conta=a.porta_conta, nway=a.porta_nway, arena=a.porta_arena); b = Banco(a.banco)
-    partidas = arena_bftg.Partidas(); partidas.ligar(a.bind, a.porta_arena)
+    partidas = arena_bftg.Partidas(); partidas.ligar(a.bind, a.porta_arena); posicoes(b)
     for papel in ("conta", "nway"):
         porta = PORTAS[papel]
         s = Servidor((a.bind, porta), Atende); s.papel, s.banco, s.publico, s.partidas = papel, b, a.publico, partidas

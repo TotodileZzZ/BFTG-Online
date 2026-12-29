@@ -105,6 +105,16 @@ try:
         confere(f"{modo}: ganhou/perdeu", (x["data"]["match_result"]["user_match_result"], y["data"]["match_result"]["user_match_result"]) == (1, 2))
         print("     vitorias", x["data"]["user_info"]["play_stats"]["matches_won"], "trofeus", x["data"]["user_info"]["user_stats"]["trophies"], "nivel", x["data"]["user_info"]["user_stats"]["user_level"])
         for j in J: j.s.close()
+    li = pede(25001, "/data/league", eu)[1]["data"]["leagues"]; confere("ligas em ordem", [x["id"] for x in li] == list(range(1, 32)))
+    g = pede(25001, "/user/get_user", eu)[1]["data"]; u = g["user_stats"]; h = g["pvp_info"]["season_history"][str(u["latest_season_id"])]
+    confere("perfil: trofeus e liga da temporada iguais aos da conta", (h["trophies"], h["league"], h["rank"]) == (u["trophies"], u["league_id"], u["rank"]), str((h, u)))
+    pl = pede(25001, "/leaderboard/get_leaderboard", {**eu, "leaderboard_id": 56})[1]["data"]; it = pl["leaderboard_items"] + pl["relative_items"]
+    # sem 3 herois validos em TODAS as linhas o jogo fecha ao abrir o placar
+    confere("placar: 3 herois validos por linha", it and all(len(x["extra_info"]["heroes_used"]) == 3 and all(set(h) == {"color_id", "hero_id", "skin_id"} and h["hero_id"] in range(1, 27)
+            for h in x["extra_info"]["heroes_used"]) for x in it), str(it)[:300])
+    confere("placar: posicao igual a da conta", pl["player_position"] == u["rank"] == [x["item_id"] for x in it].index(pid) + 1, str((pl["player_position"], u["rank"])))
+    confere("placar: plataforma do login", all(x["extra_info"]["market"] == eu["market"] for x in it if x["item_id"] == pid))
+    confere("placar: mostra o ultimo time", [h["hero_id"] for x in it if x["item_id"] == pid for h in x["extra_info"]["heroes_used"]][:3] == [h["hero_id"] for h in q["team"]["heroes"]], str(it)[:300])
     pede(25001, "/match/find", {**eu, **q}); pede(25001, "/match/find", {**ele, **q}); m = pede(25001, "/match/poll", eu)[1]["data"]["match"]; J = [Jogador(m["id"], x) for x in m["pid_slots"]]
     for j in J: j.ate("AC_StartLoading"); j.envia("CA_UpdateLoadingProgress", struct.pack("<I", 100))
     J[1].ate("AC_Frame"); J[0].s.close(); J[1].ate("AC_OpponentAborted"); confere("quem fica ganha se o outro sai", J[1].ate("AC_RoundEnd") == struct.pack("<BI", 1, 1))
