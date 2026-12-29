@@ -14,7 +14,7 @@ Servidor de fãs que substitui o backend oficial da **nWay** no *Power Rangers: 
 | Salas (criar, procurar, entrar, chat) | ✅ | ✅ | falta testar |
 | Luta por sala, PC × PS4 | ✅ | ✅ | falta testar |
 | Ranqueada, PC × PS4 | ✅ | ✅ | falta testar |
-| 8 lutas de classificação | ✅ | ✅ | falta testar |
+| Temporada nova, com 3 lutas de classificação | ✅ | ✅ | falta testar |
 | Placar e perfil | ✅ | ✅ | falta testar |
 
 Nada disso passa pela nWay. Testado com a versão **2.9.2** do jogo.
@@ -28,6 +28,22 @@ oficial mandava fora de ordem, o que mostrava o nome errado (Ouro IV no lugar de
 **Defeito do próprio jogo:** os 4 quadros brancos do perfil só mostram o título. O valor é escrito, mas não aparece.
 
 **Não tem:** lista de amigos da nWayPlay.
+
+## Temporadas
+A última do oficial (57) vale até **01/01/2027 às 17:00** (horário de Brasília). Nessa hora começa a nossa **Temporada 1**, e
+depois troca a cada 31 dias, sozinha.
+
+- **Zera** liga, troféus, posição e placar. **Fica** nível, heróis, vitórias e progresso; o resultado antigo vai para o histórico.
+- A classificação tem **3 lutas, todas contra gente**. No oficial eram 3 contra bot e mais 5.
+- Rank depois das 3: 0 vitórias = Bronze V, 1 = Bronze II, 2 = Prata III, 3 = Ouro IV.
+- O oficial começava acima do zero quem estava de Platina para cima. Aqui todo mundo refaz a classificação.
+- Não há banner de prêmio, então a tela de "temporada encerrada" não deve aparecer.
+
+A virada foi testada entrando no jogo com a temporada já trocada, e não com o jogo aberto na hora. Para ver antes da data,
+use uma **cópia** do `contas.db` e `--inicio` com um horário (epoch) que já passou:
+```
+python3 -X utf8 -u login_bftg.py --banco copia.db --inicio 1798570317
+```
 
 ## Como funciona
 1. O jogo pede `/auth/version` ao endereço que está no `global-metadata.dat`. O oficial é HTTPS e o jogo recusa
@@ -112,7 +128,7 @@ O gravador pede um certificado qualquer em `cert/`:
 | `plugin_pc/` e `out/BFTG-Online.asi` | Plugin do PC: código e pronto para usar |
 | `capture_login.py`, `capture_proxy.py` | Gravadores do protocolo oficial |
 | `tools/build.sh`, `tools/build_pc.sh` | Compilam os plugins (o do PS4 usa OpenOrbis e o SDK do GoldHEN; ajuste os caminhos) |
-| `tools/teste_login.py`, `tools/test_client.py` | Testes sem o jogo |
+| `tools/teste_login.py`, `tools/teste_temporada.py`, `tools/test_client.py` | Testes sem o jogo |
 | `tools/ver_login.py`, `tools/ver_arena.py` | Resumem as gravações |
 | `tools/desapontar_login.cmd`, `tools/desapontar_steam.cmd` | Limpam as linhas antigas do `hosts` |
 | `tools/apontar_steam_*.cmd`, `tools/instalar-dns-bftg.sh`, `tools/trocar_endereco.py` | Jeito antigo, por `hosts`, DNS ou troca do arquivo. Só para gravar o oficial |

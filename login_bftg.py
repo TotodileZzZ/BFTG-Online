@@ -49,7 +49,7 @@ class Banco:
     """Uma conta por pid do jogo. O resto (perfil, herois, progresso) fica num JSON."""
 
     def __init__(self, arq):
-        self.trava = threading.RLock()
+        self.trava = threading.RLock(); self.girada = None
         self.db = sqlite3.connect(arq, check_same_thread=False)
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS contas(pid TEXT PRIMARY KEY, canal TEXT, canal_id TEXT, chave TEXT,
@@ -99,9 +99,8 @@ def conta_nova():
         "play_stats": {"gold_spent": 0, "matches_lost": 0, "matches_played": 0, "matches_won": 0,
                        "matches_won_streak": 0, "matches_won_streak_best": 0, "pvp_season_rank_best": 0,
                        "pvp_trophies_most": 0, "user_auth_link": 1, "user_league_highest": 0},
-        "pvp_info": {"crossplay_enabled": True, "placement_league": None, "placement_length": 5, "placement_record": "", "season_history": {},
-                     "selected_league": None, "selection_length": 3, "selection_record": ""},
-        "user_stats": {"bonus_points": 0, "gold_free": 0, "gold_paid": 0, "grid_points": 0, "latest_season_id": 0,
+        "pvp_info": {"crossplay_enabled": True, "season_history": {}, **sem_classificar()},
+        "user_stats": {"bonus_points": 0, "gold_free": 0, "gold_paid": 0, "grid_points": 0, "latest_season_id": temporada()["season_now"],
                        "latest_season_played": 0, "league_id": 0, "rank": -1, "trophies": 0, "user_level": 1, "user_xp": 0},
         "recent_played": [],
         "client_data": {"progression_data": {}, "versions": {"save_version": 3, "sync_version": 0}},
@@ -109,14 +108,49 @@ def conta_nova():
 
 
 # ---------- pecas ----------
-def temporada():
-    """As temporadas seguem girando no mesmo passo, a partir da ultima oficial."""
+INICIO = TEMPORADA["season_now"] + TEMPORADA["season_interval"]    # quando acaba a ultima temporada oficial e comeca a nossa numero 1
+
+
+def temporada(quando=None):
+    """A ultima oficial (57) vale ate INICIO; dali em diante sao as nossas, contadas de novo a partir da 1."""
     t, passo = dict(TEMPORADA), TEMPORADA["season_interval"]
-    k = max(0, (int(time.time()) - t["season_now"]) // passo)
-    if k:
-        t["season_prev"] = t["season_now"] + (k - 1) * passo
-        t["season_now"] += k * passo; t["season_number"] += k; t["season_leaderboard"] += k
+    k = (int(time.time() if quando is None else quando) - INICIO) // passo
+    if k >= 0:
+        t["season_now"], t["season_number"] = INICIO + k * passo, k + 1
+        t["season_prev"] = t["season_now"] - passo if k else TEMPORADA["season_now"]; t["season_leaderboard"] += k + 1
     return t
+
+
+def sem_classificar():
+    """Classificacao em branco. No oficial eram 3 lutas contra bot e 5 contra gente; nas nossas temporadas sao so 3, contra gente.
+    O jogo fecha se o historico tiver mais lutas que o limite: os limites so mudam junto com o historico zerado."""
+    nossa = time.time() >= INICIO
+    return {"placement_league": None, "placement_length": 3 if nossa else 5, "placement_record": "",
+            "selected_league": None, "selection_length": 0 if nossa else 3, "selection_record": ""}
+
+
+def virar(d):
+    """Passa a conta para a temporada atual: guarda o resultado da que acabou e zera liga, trofeus e classificacao."""
+    t, u, v = temporada(), d["user_stats"], d["pvp_info"]; velha = u.get("latest_season_id") or TEMPORADA["season_now"]
+    if velha >= t["season_now"]: return False
+    v["season_history"] = historico(d, temporada(velha))
+    if u["league_id"] > 0: d["fim"] = {"id": velha, "league_id": u["league_id"], "trophies": u["trophies"], "rank": u["rank"]}
+    u.update(bonus_points=0, latest_season_id=t["season_now"], latest_season_played=0, league_id=0, rank=-1, trophies=0)
+    v.update(sem_classificar()); return True
+
+
+def girar(b):
+    """Na virada, passa todas as contas de uma vez, para o placar tambem recomecar."""
+    agora = temporada()["season_now"]
+    if b.girada == agora: return
+    with b.trava:
+        if b.girada == agora: return
+        n = 0
+        for pid, j in b.todos("SELECT pid, dados FROM contas"):
+            d = json.loads(j)
+            if virar(d): b.salvar(pid, d); n += 1
+        b.girada = agora
+    if n: log(f"TEMPORADA {temporada()['season_number']}: {n} contas recomecaram")
 
 
 def juntar(a, b):
@@ -132,9 +166,9 @@ def juntar(a, b):
     return b if b not in (None, "") else a
 
 
-def historico(d):
+def historico(d, t=None):
     """A tela de perfil le trofeus e liga daqui, e nao de user_stats: a temporada atual precisa andar junto."""
-    t, u, h = temporada(), d["user_stats"], d["pvp_info"].get("season_history") or {}
+    t, u, h = t or temporada(), d["user_stats"], d["pvp_info"].get("season_history") or {}
     k = str(t["season_now"])
     if k not in h and not u["latest_season_played"]: return h
     return {**h, k: {"bonus_points": u["bonus_points"], "league": u["league_id"], "rank": u["rank"], "season_number": t["season_number"], "trophies": u["trophies"]}}
@@ -142,7 +176,7 @@ def historico(d):
 
 def publico(pid, d, completo=False):
     est = dict(d["user_stats"], latest_season_id=temporada()["season_now"])
-    r = {"pid": pid, "profile": d["profile"], "play_stats": d["play_stats"], "pvp_info": dict(d["pvp_info"], season_history=historico(d)), "user_stats": est}
+    r = {"pid": pid, "profile": d["profile"], "play_stats": d["play_stats"], "pvp_info": dict(d["pvp_info"], season_history=historico(d), unclaimed_season_id=(d.get("fim") or {}).get("id", 0)), "user_stats": est}
     if completo: r["heroes"] = d["heroes"]
     return r
 
@@ -351,13 +385,24 @@ def p_get_pids(p):
 
 
 def p_temporada_ini(p):
-    t = temporada(); return p.ok({"season_id": t["season_now"], "season_info": t, "user_stats": publico(p.pid, p.b.dados(p.pid))["user_stats"]})
+    """Tela 'comecou a temporada': o jogo pede enquanto a temporada atual nao estiver no historico da conta."""
+    t = temporada()
+    with p.b.trava:
+        d = p.b.dados(p.pid); h = dict(d["pvp_info"].get("season_history") or {}); h.setdefault(str(t["season_now"]), {})
+        d["pvp_info"]["season_history"] = h; d["pvp_info"]["season_history"] = historico(d); p.b.salvar(p.pid, d)
+    u = publico(p.pid, d)["user_stats"]
+    return p.ok({"season_id": t["season_now"], "season_info": t, "user_stats": u, "league_id": u["league_id"], "is_league_reset": False})
 
 
 def p_temporada_fim(p):
-    t = temporada(); u = publico(p.pid, p.b.dados(p.pid))["user_stats"]
-    return p.ok({"season_info": t, "user_stats": u, "previous_season": {"leaderboard_id": t["season_leaderboard"] - 1, "league_id": u["league_id"],
-                 "rank": -1, "reward_name": "", "season_end_claimed": True, "timestamp": t["season_prev"], "trophies": u["trophies"]}})
+    """Tela 'acabou a temporada', uma vez por conta. Sem liga na que acabou nao ha o que mostrar: o jogo fica esperando."""
+    t = temporada()
+    with p.b.trava:
+        d = p.b.dados(p.pid); f = d.pop("fim", None)
+        if f: p.b.salvar(p.pid, d)
+    if not f: return p.ok({"season_info": t, "waiting_seconds": 86400})
+    return p.ok({"season_info": t, "waiting_seconds": 0, "season_id": f["id"], "league_id": f["league_id"], "trophies": f["trophies"], "rank": f["rank"],
+                 "rewards": {"banners": []}, "user_stats": publico(p.pid, d)["user_stats"]})
 
 
 # ---------- fila e resultado ----------
@@ -404,26 +449,27 @@ def p_match_poll(p):
         "stage_name": m.palco, "state": 0, "stun": {"ip": p.host, "port": 3478}, "timestamp": int(m.criada)}})
 
 
-# Classificacao da temporada: 3 lutas escolhem a liga inicial e 5 confirmam. Ate la nao ha trofeu, liga nem posicao.
-# Gravado no oficial: WWW -> liga 12, LLW -> liga 4; na liga 12, LWWWW e LWLWW -> 13. O resto da conta e ESTIMATIVA.
-SELECAO, CONFIRMACAO = 3, 5
+# Classificacao da temporada: ate acabar nao ha trofeu, liga nem posicao. Quantas lutas sao vem de cada conta (sem_classificar).
+# Gravado no oficial: 3 de selecao, WWW -> liga 12, LLW -> liga 4; depois 5, na liga 12, LWWWW e LWLWW -> 13. O resto da conta e ESTIMATIVA.
+def lutas(v):
+    return v.get("selection_record") or "", v.get("placement_record") or "", v.get("selection_length", 3), v.get("placement_length", 5)
 
 
 def classificando(d):
-    v = d["pvp_info"]
-    return len(v.get("selection_record") or "") < SELECAO or len(v.get("placement_record") or "") < CONFIRMACAO
+    s, c, ns, nc = lutas(d["pvp_info"]); return len(s) < ns or len(c) < nc
 
 
 def classificar(d, ganhou):
     """Anota uma luta da classificacao; na ultima, entrega a liga e os trofeus."""
-    v, u, r = d["pvp_info"], d["user_stats"], "W" if ganhou else "L"
-    if len(v.get("selection_record") or "") < SELECAO:
-        v["selection_record"] = (v.get("selection_record") or "") + r
-        if len(v["selection_record"]) == SELECAO: v["selected_league"] = max(1, 4 * v["selection_record"].count("W"))
+    v, u, r = d["pvp_info"], d["user_stats"], "W" if ganhou else "L"; s, c, ns, nc = lutas(v)
+    if len(s) < ns:
+        v["selection_record"] = s = s + r
+        if len(s) == ns: v["selected_league"] = max(1, 4 * s.count("W"))
         return
-    v["placement_record"] = (v.get("placement_record") or "") + r
-    if len(v["placement_record"]) < CONFIRMACAO: return
-    x = (v.get("selected_league") or 1) + (-1, -1, 0, 1, 1, 2)[v["placement_record"].count("W")]
+    v["placement_record"] = c = c + r
+    if len(c) < nc: return
+    if ns: x = (v.get("selected_league") or 1) + (-1, -1, 0, 1, 1, 2)[c.count("W")]
+    else: x = 4 * c.count("W")                                         # so 3 lutas: 0 = Bronze V, 1 = Bronze II, 2 = Prata, 3 = Ouro IV
     v["placement_league"] = x = min(max(1, x), 13)
     u["league_id"], u["trophies"] = x, next(l["bonus_save_trophy"] for l in LIGAS["leagues"] if l["id"] == x) + 2
 
@@ -516,7 +562,7 @@ class Atende(http.server.BaseHTTPRequestHandler):
             p = Pedido(corpo, ip, self.server.publico or host, self.server.banco, self.server.partidas)
             if self.server.papel == "nway": f = p_nway_login if cam == "/login" else None
             else:
-                f = ABERTOS.get(cam)
+                girar(self.server.banco); f = ABERTOS.get(cam)
                 if not f and cam in COM_SESSAO: p.sessao(); f = COM_SESSAO[cam]
             if not f:
                 log(f"SEM RESPOSTA PRONTA: {self.command} {cam} campos={sorted(corpo)[:20]}"); raise Erro(404, "desconhecido")
@@ -541,8 +587,9 @@ def main():
     a.add_argument("--porta-conta", type=int, default=25000); a.add_argument("--porta-nway", type=int, default=7080)
     a.add_argument("--porta-arena", type=int, default=26000)
     a.add_argument("--publico", default="", help="endereco a anunciar (vazio = o mesmo que o jogo usou)")
-    a = a.parse_args(); PORTAS.update(conta=a.porta_conta, nway=a.porta_nway, arena=a.porta_arena); b = Banco(a.banco)
-    partidas = arena_bftg.Partidas(); partidas.ligar(a.bind, a.porta_arena); posicoes(b)
+    a.add_argument("--inicio", type=int, default=INICIO, help="quando comeca a nossa temporada 1 (epoch); serve para testar a virada antes da hora")
+    a = a.parse_args(); globals()["INICIO"] = a.inicio; PORTAS.update(conta=a.porta_conta, nway=a.porta_nway, arena=a.porta_arena); b = Banco(a.banco)
+    partidas = arena_bftg.Partidas(); partidas.ligar(a.bind, a.porta_arena); girar(b); posicoes(b)
     for papel in ("conta", "nway"):
         porta = PORTAS[papel]
         s = Servidor((a.bind, porta), Atende); s.papel, s.banco, s.publico, s.partidas = papel, b, a.publico, partidas
