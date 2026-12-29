@@ -1,21 +1,21 @@
 # BFTG-Online: servidor próprio de online para Power Rangers: Battle for the Grid
 
 Servidor de fãs que substitui o backend oficial da **nWay** no *Power Rangers: Battle for the Grid*
-(que **fecha em 31/12/2026**), para jogar o online entre amigos no **PS4** e no **PC (Steam)**, com **crossplay**.
+(que **fecha em 31/12/2026**), para jogar o online entre amigos no **PS4**, no **PS5** e no **PC (Steam)**, com **crossplay**.
 
 > Projeto pessoal, para consoles com jailbreak e cópias próprias. Não inclui o jogo nem libera DLC.
 > Só refaz o protocolo de rede para preservar o modo online.
 
 ## Situação (29/12/2026)
 
-| | PC (Steam) | PS4 (GoldHEN) | PS5 |
+| | PC (Steam) | PS4 (GoldHEN) | PS5 (nexHEN, sem PSN) |
 |---|---|---|---|
-| Login, perfil e progresso | ✅ | ✅ | falta testar |
-| Salas (criar, procurar, entrar, chat) | ✅ | ✅ | falta testar |
-| Luta por sala, PC × PS4 | ✅ | ✅ | falta testar |
-| Ranqueada, PC × PS4 | ✅ | ✅ | falta testar |
-| Temporada nova, com 3 lutas de classificação | ✅ | ✅ | falta testar |
-| Placar e perfil | ✅ | ✅ | falta testar |
+| Login, perfil e progresso | ✅ | ✅ | ✅ |
+| Salas (criar, procurar, entrar) | ✅ | ✅ | ✅ |
+| Luta por sala | ✅ com o PS4 | ✅ com o PC e o PS5 | ✅ com o PS4 |
+| Ranqueada | ✅ com o PS4 | ✅ com o PC e o PS5 | ✅ com o PS4 |
+| Classificação de 3 lutas | ✅ | ✅ | falta testar |
+| Placar e perfil | ✅ | ✅ | ✅ |
 
 Nada disso passa pela nWay. Testado com a versão **2.9.2** do jogo.
 
@@ -105,6 +105,21 @@ O registro fica em `plugins/BFTG-Online.log`. Para voltar ao normal, apague o `v
 O plugin também libera a checagem de PS Plus do online. O registro fica em `/data/GoldHEN/BFTG/plugin.log`.
 Sem o `server.txt`, o login continua no endereço original.
 
+## PS5 (nexHEN), sem PSN
+É o jogo de PS4 (CUSA15284) rodando no PS5. **Precisa estar na versão 1.24**; em outra, o plugin avisa e não mexe em nada.
+Não precisa de conta na PSN, de DNS nem de atualizar o console.
+1. Copie `out/BFTG-PS5.prx` para `/data/GoldHEN/plugins/`.
+2. No `/data/nexHEN/plugins.ini`, acrescente:
+   ```
+   [CUSA15284]
+   /data/GoldHEN/plugins/BFTG-PS5.prx?autoload
+   ```
+3. Crie `/data/GoldHEN/BFTG/server.txt` só com o IP do servidor.
+4. Abra o jogo. Devem aparecer **"plugin carregado"**, **"servidor ..."** e **"login sem PSN pronto"**.
+
+O plugin responde no lugar da PSN só dentro do jogo. O nome é o do usuário do PS5, e o número da conta é sorteado na primeira
+vez e guardado em `/data/GoldHEN/BFTG/conta_<usuário>.txt`. **Não apague esse arquivo**: sem ele, o console vira um jogador novo.
+
 ## Trazer a conta oficial (só até 31/12/2026)
 O `capture_login.py` fica entre o jogo e a nWay e grava o login; o `tools/importar_conta.py` leva o nível, os heróis e o
 progresso para o `contas.db`:
@@ -128,10 +143,11 @@ O gravador pede um certificado qualquer em `cert/`:
 | `dados/` | Tabelas do jogo: ligas, níveis, temporada, heróis |
 | `servico/` | Serviços do systemd para o Linux |
 | `plugin/` e `out/BFTG-Plus.prx` | Plugin do PS4: código e pronto para usar |
+| `plugin_ps5/` e `out/BFTG-PS5.prx` | Plugin do PS5: código e pronto para usar |
 | `plugin_pc/` e `out/BFTG-Online.asi` | Plugin do PC: código e pronto para usar |
 | `capture_login.py`, `capture_proxy.py` | Gravadores do protocolo oficial |
-| `tools/build.sh`, `tools/build_pc.sh` | Compilam os plugins (o do PS4 usa OpenOrbis e o SDK do GoldHEN; ajuste os caminhos) |
-| `tools/teste_login.py`, `tools/teste_temporada.py`, `tools/test_client.py` | Testes sem o jogo |
+| `tools/build.sh`, `tools/build_pc.sh` | Compilam os plugins (os do PS4 e do PS5 usam OpenOrbis e o SDK do GoldHEN; ajuste os caminhos) |
+| `tools/teste_login.py`, `tools/teste_temporada.py`, `tools/teste_conta_nova.py`, `tools/test_client.py` | Testes sem o jogo |
 | `tools/ver_login.py`, `tools/ver_arena.py` | Resumem as gravações |
 | `tools/desapontar_login.cmd`, `tools/desapontar_steam.cmd` | Limpam as linhas antigas do `hosts` |
 | `tools/apontar_steam_*.cmd`, `tools/instalar-dns-bftg.sh`, `tools/trocar_endereco.py` | Jeito antigo, por `hosts`, DNS ou troca do arquivo. Só para gravar o oficial |

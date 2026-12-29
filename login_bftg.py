@@ -122,11 +122,17 @@ def temporada(quando=None):
 
 
 def sem_classificar():
-    """Classificacao em branco. No oficial eram 3 lutas contra bot e 5 contra gente; nas nossas temporadas sao so 3, contra gente.
-    O jogo fecha se o historico tiver mais lutas que o limite: os limites so mudam junto com o historico zerado."""
-    nossa = time.time() >= INICIO
-    return {"placement_league": None, "placement_length": 3 if nossa else 5, "placement_record": "",
-            "selected_league": None, "selection_length": 0 if nossa else 3, "selection_record": ""}
+    """Classificacao em branco. No oficial eram 3 lutas contra bot e 5 contra gente; aqui sao so 3, contra gente.
+    O jogo fecha se o historico tiver mais lutas que o limite: os limites so mudam com o historico zerado."""
+    return {"placement_league": None, "placement_length": 3, "placement_record": "",
+            "selected_league": None, "selection_length": 0, "selection_record": ""}
+
+
+def encurtar(d):
+    """Conta criada com a regra antiga (3 + 5) e que ainda nao lutou passa para a de 3 lutas. Diz se mudou."""
+    v = d["pvp_info"]; s, c, ns, nc = lutas(v)
+    if s or c or d["user_stats"]["league_id"] > 0 or (ns, nc) == (0, 3): return False
+    v.update(sem_classificar()); return True
 
 
 def virar(d):
@@ -243,7 +249,7 @@ def p_login(p):
         p.b.grava("DELETE FROM sessoes WHERE vista<?", int(time.time()) - SESSAO_VALE)
         p.b.grava("INSERT INTO sessoes VALUES(?,?,?,?,?)", sha(t), pid, texto(p.c.get("device_id"), 128), p.ip, int(time.time()))
         merc = texto(p.c.get("market"), 12).lower(); d = p.b.dados(pid)
-        mudou = nivelar(d)
+        mudou = nivelar(d) | encurtar(d)
         if merc and d.get("mercado") != merc: d["mercado"] = merc; mudou = True
         if mudou: p.b.salvar(pid, d)
     log(f"LOGIN {pid[:3]}... {texto(p.c.get('market'), 12)} {texto(p.c.get('version'), 20)} de {p.ip}")
@@ -253,9 +259,10 @@ def p_login(p):
 
 
 def p_nway_login(p):
-    """O jogo nao manda o pid aqui; quem entrou e achado pelo aparelho que acabou de passar pelo /auth/login."""
-    ap = texto(p.c.get("deviceId"), 128)
-    r = p.b.um("SELECT pid FROM sessoes WHERE aparelho=? AND ip=? AND vista>? ORDER BY vista DESC", ap, p.ip, int(time.time()) - 86400) if ap else None
+    """O jogo nao manda o pid na entrada das salas; quem entrou e achado pelo aparelho que acabou de passar pelo /auth/login."""
+    ap, tj = texto(p.c.get("deviceId"), 128), p.c.get("gameAccessToken")
+    if isinstance(tj, str) and tj: r = p.b.um("SELECT pid FROM sessoes WHERE token=? AND vista>?", sha(tj), int(time.time()) - SESSAO_VALE)
+    else: r = p.b.um("SELECT pid FROM sessoes WHERE aparelho=? AND ip=? AND vista>? ORDER BY vista DESC", ap, p.ip, int(time.time()) - 86400) if ap else None
     if not r: raise Erro(401, "nenhum login recente desse aparelho")
     pid = r[0]; pid_nway, etiqueta, criada = p.b.um("SELECT pid_nway, etiqueta, criada FROM contas WHERE pid=?", pid)
     d = p.b.dados(pid); nome = texto(p.c.get("platformTag"), 32) or d["profile"]["name"] or "Ranger"
@@ -268,6 +275,14 @@ def p_nway_login(p):
     return {"pid": pid_nway, "accessToken": tok, "path": "/login", "counter": 0, "result": 0,
             "domainList": [{"name": "messageTcp", "host": p.host, "port": 8090}, {"name": "lobbyTcp", "host": p.host, "port": 8190}],
             "error": {"num": 0, "text": ""}, "maintenance": None}
+
+
+def p_nway_cadastro(p):
+    """Quem nunca teve conta nas salas (conta nova) passa aqui uma vez. E a mesma resposta da entrada, mais a loginKey que o
+    jogo guarda no save; dali em diante ele usa /login. Lido no codigo do jogo: o oficial nunca foi gravado fazendo isto."""
+    if not isinstance(p.c.get("gameAccessToken"), str): raise Erro(401, "cadastro sem a sessao do jogo")
+    r = p_nway_login(p)
+    return dict(r, path="/signup", loginKey=hmac.new(p.b.segredo, b"salas:" + r["pid"].encode(), hashlib.sha256).hexdigest())
 
 
 def p_sync(p):
@@ -549,6 +564,7 @@ COM_SESSAO = {
     # nao da pra confirmar compras aqui, entao so o jogo base: quem tem DLC continua sendo reconhecido pela propria loja
     "/platform/verify_dlc": lambda p: p.ok({"owned_list": [JOGO_BASE]}),
 }
+NWAY = {"/login": p_nway_login, "/signup": p_nway_cadastro}
 PORTAS = {"conta": 25000, "nway": 7080, "arena": 26000}
 
 
@@ -575,7 +591,7 @@ class Atende(http.server.BaseHTTPRequestHandler):
             host = (self.headers.get("Host") or "").split(":")[0]
             if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host): host = self.connection.getsockname()[0]
             p = Pedido(corpo, ip, self.server.publico or host, self.server.banco, self.server.partidas)
-            if self.server.papel == "nway": f = p_nway_login if cam == "/login" else None
+            if self.server.papel == "nway": f = NWAY.get(cam)
             else:
                 girar(self.server.banco); f = ABERTOS.get(cam)
                 if not f and cam in COM_SESSAO: p.sessao(); f = COM_SESSAO[cam]
