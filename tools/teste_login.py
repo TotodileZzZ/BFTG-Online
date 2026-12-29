@@ -105,6 +105,10 @@ try:
         confere(f"{modo}: ganhou/perdeu", (x["data"]["match_result"]["user_match_result"], y["data"]["match_result"]["user_match_result"]) == (1, 2))
         print("     vitorias", x["data"]["user_info"]["play_stats"]["matches_won"], "trofeus", x["data"]["user_info"]["user_stats"]["trophies"], "nivel", x["data"]["user_info"]["user_stats"]["user_level"])
         for j in J: j.s.close()
+    for quem, z in ((eu, x), (ele, y)):
+        hs = pede(25001, "/user/get_user", quem)[1]["data"]; confere(f"{quem['market']}: todos os herois no nivel 100, sem passar do teto depois das lutas",
+            {(h["hero_level"], h["hero_xp"]) for h in hs["heroes"].values()} == {(100, 87480000)} and len(hs["heroes"]) == 26 and hs["user_stats"]["user_level"] == 2600)
+        confere(f"{quem['market']}: luta no teto nao soma XP", {h["hero_xp"] for h in z["data"]["match_result"]["heroes"].values()} == {0})
     li = pede(25001, "/data/league", eu)[1]["data"]["leagues"]; confere("ligas em ordem", [x["id"] for x in li] == list(range(1, 32)))
     g = pede(25001, "/user/get_user", eu)[1]["data"]; u = g["user_stats"]; h = g["pvp_info"]["season_history"][str(u["latest_season_id"])]
     confere("perfil: trofeus e liga da temporada iguais aos da conta", (h["trophies"], h["league"], h["rank"]) == (u["trophies"], u["league_id"], u["rank"]), str((h, u)))

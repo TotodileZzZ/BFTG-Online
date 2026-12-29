@@ -243,7 +243,9 @@ def p_login(p):
         p.b.grava("DELETE FROM sessoes WHERE vista<?", int(time.time()) - SESSAO_VALE)
         p.b.grava("INSERT INTO sessoes VALUES(?,?,?,?,?)", sha(t), pid, texto(p.c.get("device_id"), 128), p.ip, int(time.time()))
         merc = texto(p.c.get("market"), 12).lower(); d = p.b.dados(pid)
-        if merc and d.get("mercado") != merc: d["mercado"] = merc; p.b.salvar(pid, d)
+        mudou = nivelar(d)
+        if merc and d.get("mercado") != merc: d["mercado"] = merc; mudou = True
+        if mudou: p.b.salvar(pid, d)
     log(f"LOGIN {pid[:3]}... {texto(p.c.get('market'), 12)} {texto(p.c.get('version'), 20)} de {p.ip}")
     return {"result": 0, "data": {"access_token": t, "compatible_patch_version": -1, "login_key": chave,
             "need_update_nwayplay_login_key": False, "nwayplay_link": False, "nwayplay_login_key": "", "pid": pid,
@@ -411,6 +413,17 @@ def p_temporada_fim(p):
 XP_GANHOU, XP_SALA, XP_PERDEU = 540, 100, 12
 
 
+NIVEL_MAXIMO = True      # todo mundo que entra ja fica com os herois no topo (100); e so enfeite, o rank continua vindo das lutas
+TETO = max(NIVEIS["hero_levels"], key=lambda n: n["level"])
+
+
+def nivelar(d):
+    """Poe todos os herois no nivel maximo. Diz se mudou alguma coisa."""
+    if not NIVEL_MAXIMO or all(h["hero_xp"] == TETO["xp_needed_total"] and h["hero_level"] == TETO["level"] for h in d["heroes"].values()): return False
+    for h in d["heroes"].values(): h.update(hero_xp=TETO["xp_needed_total"], hero_level=TETO["level"])
+    d["user_stats"]["user_level"] = TETO["level"] * len(d["heroes"]); return True
+
+
 def nivel(xp):
     return max((n["level"] for n in NIVEIS["hero_levels"] if n["xp_needed_total"] <= xp), default=0)
 
@@ -488,7 +501,9 @@ def aplicar(b, m):
         for h in (m.times[pid].get("heroes") or [])[:3]:
             k = str(h.get("hero_id")) if isinstance(h, dict) else ""
             if k not in d["heroes"]: continue
-            xp = (XP_GANHOU if ranq and not cla else XP_SALA) if ganhou else XP_PERDEU; x = d["heroes"][k]; x["hero_xp"] += xp; x["wins" if ganhou else "losses"] += 1
+            xp = (XP_GANHOU if ranq and not cla else XP_SALA) if ganhou else XP_PERDEU; x = d["heroes"][k]
+            xp = max(0, min(xp, TETO["xp_needed_total"] - x["hero_xp"])); x["hero_xp"] += xp    # acima do teto a barra do jogo se perde
+            x["wins" if ganhou else "losses"] += 1
             x["hero_level"] = max(x["hero_level"], nivel(x["hero_xp"])); her[k] = {"draws": 0, "hero_xp": xp, "losses": int(not ganhou), "wins": int(ganhou)}
         d["ultimo_time"] = time_valido(m.times[pid]) or d.get("ultimo_time")
         u = d["user_stats"]; u["user_level"] = sum(x["hero_level"] for x in d["heroes"].values()); delta = mudou = None

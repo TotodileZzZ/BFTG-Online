@@ -25,6 +25,9 @@ classificação dão. Vieram do oficial: 540 de XP por vitória ranqueada, 12 po
 **Diferente do oficial de propósito:** a tabela de ligas vai em ordem. O jogo pega a liga pela posição na lista, e o
 oficial mandava fora de ordem, o que mostrava o nome errado (Ouro IV no lugar de Ouro II).
 
+**Todo mundo entra com os heróis no nível 100.** É só enfeite: o rank continua vindo das lutas. Para voltar ao normal, troque
+`NIVEL_MAXIMO` para `False` no `login_bftg.py` antes de as pessoas entrarem (quem já entrou fica no 100).
+
 **Defeito do próprio jogo:** os 4 quadros brancos do perfil só mostram o título. O valor é escrito, mas não aparece.
 
 **Não tem:** lista de amigos da nWayPlay.
