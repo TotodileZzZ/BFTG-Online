@@ -14,3 +14,10 @@ __pycache__/
 
 # logs
 *.log
+
+# certificado e chave locais
+cert/
+
+# contas dos jogadores
+*.db
+*.db-*

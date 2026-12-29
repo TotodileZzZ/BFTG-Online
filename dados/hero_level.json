@@ -1,0 +1,509 @@
+{
+ "hero_levels": [
+  {
+   "id": 1,
+   "level": 1,
+   "xp_needed_total": 160
+  },
+  {
+   "id": 0,
+   "level": 0,
+   "xp_needed_total": 0
+  },
+  {
+   "id": 3,
+   "level": 3,
+   "xp_needed_total": 560
+  },
+  {
+   "id": 2,
+   "level": 2,
+   "xp_needed_total": 350
+  },
+  {
+   "id": 4,
+   "level": 4,
+   "xp_needed_total": 770
+  },
+  {
+   "id": 5,
+   "level": 5,
+   "xp_needed_total": 1000
+  },
+  {
+   "id": 11,
+   "level": 11,
+   "xp_needed_total": 2890
+  },
+  {
+   "id": 12,
+   "level": 12,
+   "xp_needed_total": 3370
+  },
+  {
+   "id": 10,
+   "level": 10,
+   "xp_needed_total": 2500
+  },
+  {
+   "id": 8,
+   "level": 8,
+   "xp_needed_total": 1830
+  },
+  {
+   "id": 7,
+   "level": 7,
+   "xp_needed_total": 1520
+  },
+  {
+   "id": 6,
+   "level": 6,
+   "xp_needed_total": 1240
+  },
+  {
+   "id": 9,
+   "level": 9,
+   "xp_needed_total": 2160
+  },
+  {
+   "id": 13,
+   "level": 13,
+   "xp_needed_total": 3890
+  },
+  {
+   "id": 17,
+   "level": 17,
+   "xp_needed_total": 6740
+  },
+  {
+   "id": 15,
+   "level": 15,
+   "xp_needed_total": 5000
+  },
+  {
+   "id": 16,
+   "level": 16,
+   "xp_needed_total": 5790
+  },
+  {
+   "id": 14,
+   "level": 14,
+   "xp_needed_total": 4430
+  },
+  {
+   "id": 18,
+   "level": 18,
+   "xp_needed_total": 7780
+  },
+  {
+   "id": 19,
+   "level": 19,
+   "xp_needed_total": 8870
+  },
+  {
+   "id": 20,
+   "level": 20,
+   "xp_needed_total": 10000
+  },
+  {
+   "id": 21,
+   "level": 21,
+   "xp_needed_total": 11570
+  },
+  {
+   "id": 22,
+   "level": 22,
+   "xp_needed_total": 13490
+  },
+  {
+   "id": 24,
+   "level": 24,
+   "xp_needed_total": 17740
+  },
+  {
+   "id": 23,
+   "level": 23,
+   "xp_needed_total": 15560
+  },
+  {
+   "id": 25,
+   "level": 25,
+   "xp_needed_total": 20000
+  },
+  {
+   "id": 27,
+   "level": 27,
+   "xp_needed_total": 26970
+  },
+  {
+   "id": 26,
+   "level": 26,
+   "xp_needed_total": 23140
+  },
+  {
+   "id": 28,
+   "level": 28,
+   "xp_needed_total": 31110
+  },
+  {
+   "id": 29,
+   "level": 29,
+   "xp_needed_total": 35470
+  },
+  {
+   "id": 30,
+   "level": 30,
+   "xp_needed_total": 40000
+  },
+  {
+   "id": 31,
+   "level": 31,
+   "xp_needed_total": 44600
+  },
+  {
+   "id": 35,
+   "level": 35,
+   "xp_needed_total": 73850
+  },
+  {
+   "id": 32,
+   "level": 32,
+   "xp_needed_total": 50850
+  },
+  {
+   "id": 33,
+   "level": 33,
+   "xp_needed_total": 58000
+  },
+  {
+   "id": 36,
+   "level": 36,
+   "xp_needed_total": 82450
+  },
+  {
+   "id": 34,
+   "level": 34,
+   "xp_needed_total": 65700
+  },
+  {
+   "id": 37,
+   "level": 37,
+   "xp_needed_total": 91400
+  },
+  {
+   "id": 38,
+   "level": 38,
+   "xp_needed_total": 100650
+  },
+  {
+   "id": 41,
+   "level": 41,
+   "xp_needed_total": 132050
+  },
+  {
+   "id": 40,
+   "level": 40,
+   "xp_needed_total": 120000
+  },
+  {
+   "id": 39,
+   "level": 39,
+   "xp_needed_total": 110200
+  },
+  {
+   "id": 42,
+   "level": 42,
+   "xp_needed_total": 149600
+  },
+  {
+   "id": 43,
+   "level": 43,
+   "xp_needed_total": 170150
+  },
+  {
+   "id": 44,
+   "level": 44,
+   "xp_needed_total": 192950
+  },
+  {
+   "id": 45,
+   "level": 45,
+   "xp_needed_total": 217450
+  },
+  {
+   "id": 48,
+   "level": 48,
+   "xp_needed_total": 299550
+  },
+  {
+   "id": 50,
+   "level": 50,
+   "xp_needed_total": 360000
+  },
+  {
+   "id": 47,
+   "level": 47,
+   "xp_needed_total": 270950
+  },
+  {
+   "id": 46,
+   "level": 46,
+   "xp_needed_total": 243550
+  },
+  {
+   "id": 49,
+   "level": 49,
+   "xp_needed_total": 329300
+  },
+  {
+   "id": 51,
+   "level": 51,
+   "xp_needed_total": 396100
+  },
+  {
+   "id": 53,
+   "level": 53,
+   "xp_needed_total": 510500
+  },
+  {
+   "id": 52,
+   "level": 52,
+   "xp_needed_total": 448850
+  },
+  {
+   "id": 54,
+   "level": 54,
+   "xp_needed_total": 578800
+  },
+  {
+   "id": 55,
+   "level": 55,
+   "xp_needed_total": 652400
+  },
+  {
+   "id": 57,
+   "level": 57,
+   "xp_needed_total": 812850
+  },
+  {
+   "id": 56,
+   "level": 56,
+   "xp_needed_total": 730600
+  },
+  {
+   "id": 58,
+   "level": 58,
+   "xp_needed_total": 898700
+  },
+  {
+   "id": 61,
+   "level": 61,
+   "xp_needed_total": 1188250
+  },
+  {
+   "id": 60,
+   "level": 60,
+   "xp_needed_total": 1080000
+  },
+  {
+   "id": 59,
+   "level": 59,
+   "xp_needed_total": 987850
+  },
+  {
+   "id": 62,
+   "level": 62,
+   "xp_needed_total": 1346550
+  },
+  {
+   "id": 64,
+   "level": 64,
+   "xp_needed_total": 1736350
+  },
+  {
+   "id": 66,
+   "level": 66,
+   "xp_needed_total": 2191850
+  },
+  {
+   "id": 67,
+   "level": 67,
+   "xp_needed_total": 2438550
+  },
+  {
+   "id": 63,
+   "level": 63,
+   "xp_needed_total": 1531550
+  },
+  {
+   "id": 68,
+   "level": 68,
+   "xp_needed_total": 2696100
+  },
+  {
+   "id": 65,
+   "level": 65,
+   "xp_needed_total": 1957250
+  },
+  {
+   "id": 69,
+   "level": 69,
+   "xp_needed_total": 2963500
+  },
+  {
+   "id": 72,
+   "level": 72,
+   "xp_needed_total": 4039700
+  },
+  {
+   "id": 71,
+   "level": 71,
+   "xp_needed_total": 3564750
+  },
+  {
+   "id": 75,
+   "level": 75,
+   "xp_needed_total": 5871700
+  },
+  {
+   "id": 74,
+   "level": 74,
+   "xp_needed_total": 5209000
+  },
+  {
+   "id": 70,
+   "level": 70,
+   "xp_needed_total": 3240000
+  },
+  {
+   "id": 73,
+   "level": 73,
+   "xp_needed_total": 4594650
+  },
+  {
+   "id": 76,
+   "level": 76,
+   "xp_needed_total": 6575600
+  },
+  {
+   "id": 79,
+   "level": 79,
+   "xp_needed_total": 8890500
+  },
+  {
+   "id": 77,
+   "level": 77,
+   "xp_needed_total": 7315700
+  },
+  {
+   "id": 78,
+   "level": 78,
+   "xp_needed_total": 8088300
+  },
+  {
+   "id": 80,
+   "level": 80,
+   "xp_needed_total": 9720000
+  },
+  {
+   "id": 85,
+   "level": 85,
+   "xp_needed_total": 17615100
+  },
+  {
+   "id": 83,
+   "level": 83,
+   "xp_needed_total": 13784000
+  },
+  {
+   "id": 82,
+   "level": 82,
+   "xp_needed_total": 12119000
+  },
+  {
+   "id": 84,
+   "level": 84,
+   "xp_needed_total": 15627100
+  },
+  {
+   "id": 86,
+   "level": 86,
+   "xp_needed_total": 19726700
+  },
+  {
+   "id": 81,
+   "level": 81,
+   "xp_needed_total": 10694300
+  },
+  {
+   "id": 87,
+   "level": 87,
+   "xp_needed_total": 21947100
+  },
+  {
+   "id": 91,
+   "level": 91,
+   "xp_needed_total": 32082900
+  },
+  {
+   "id": 90,
+   "level": 90,
+   "xp_needed_total": 29160000
+  },
+  {
+   "id": 88,
+   "level": 88,
+   "xp_needed_total": 24265000
+  },
+  {
+   "id": 93,
+   "level": 93,
+   "xp_needed_total": 41352000
+  },
+  {
+   "id": 92,
+   "level": 92,
+   "xp_needed_total": 36357100
+  },
+  {
+   "id": 89,
+   "level": 89,
+   "xp_needed_total": 26671600
+  },
+  {
+   "id": 94,
+   "level": 94,
+   "xp_needed_total": 46881300
+  },
+  {
+   "id": 99,
+   "level": 99,
+   "xp_needed_total": 80014900
+  },
+  {
+   "id": 96,
+   "level": 96,
+   "xp_needed_total": 59180200
+  },
+  {
+   "id": 98,
+   "level": 98,
+   "xp_needed_total": 72795000
+  },
+  {
+   "id": 95,
+   "level": 95,
+   "xp_needed_total": 52845300
+  },
+  {
+   "id": 100,
+   "level": 100,
+   "xp_needed_total": 87480000
+  },
+  {
+   "id": 97,
+   "level": 97,
+   "xp_needed_total": 65841300
+  }
+ ]
+}

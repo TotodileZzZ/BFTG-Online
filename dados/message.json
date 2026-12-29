@@ -1,0 +1,18 @@
+{
+ "messages": [
+  {
+   "button_text": "UIText_Message_ButtonText_ViewDetails[Platform]",
+   "button_url": "popup",
+   "duration": 10,
+   "id": 16,
+   "image": "featured_group_01",
+   "platform": null,
+   "popup_body": "UIText_Update2.9Text",
+   "popup_title": "UIText_Update2.9Title",
+   "priority": 1,
+   "sub_title": "UIText_Update2.9Subtitle",
+   "tag_text": null,
+   "title": "UIText_Update2.9Title"
+  }
+ ]
+}

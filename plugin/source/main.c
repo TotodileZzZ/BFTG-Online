@@ -1,9 +1,9 @@
 /*
     main.c - BFTG-Plus (Power Rangers: Battle for the Grid, PS4)
 
-    Libera a checagem de PlayStation Plus DENTRO do processo do jogo, para a conta
-    (PSN real, sem Plus) conseguir entrar no matchmaking online e a gente poder
-    CAPTURAR o protocolo da nWay antes do servidor fechar (31/12/2026).
+    1) Libera a checagem de PlayStation Plus DENTRO do processo do jogo, para a conta
+       (PSN real, sem Plus) entrar no online.
+    2) Leva o login para o nosso servidor (endereco em /data/GoldHEN/BFTG/server.txt).
 
     Mesmo truque do plugin do Rivals (np_gates.c / InitNpPlusOnly), mas aqui por
     SIMBOLO (nao por endereco fixo do eboot): resolvemos sceNpCheckPlus e
@@ -26,11 +26,14 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <fcntl.h>
+int *__error(void);      /* errno do libkernel */
 #include <unistd.h>
 #include <GoldHEN/Common.h>
 #include <GoldHEN/Utilities.h>
 #include <GoldHEN/Detour.h>
+#include <GoldHEN/HDE64.h>
 #include <orbis/libkernel.h>
+#include "endereco.h"
 
 #define attr_public __attribute__((visibility("default")))
 /* GoldHEN do PS4 entra com a pilha 8 bytes fora do alinhamento de 16; sem isto o
@@ -40,13 +43,21 @@
 #define BFTG_DIR "/data/GoldHEN/BFTG"
 #define LOGFILE  BFTG_DIR "/plugin.log"
 
+/* _open do libkernel: a chamada de verdade, que o plugin nunca desvia. Sem ela (NULL) usamos open. */
+typedef int (*open_t)(const char *, int, ...);
+static open_t g_open_real = NULL;
+static int abrir_posix(const char *path, int flags, int mode)
+{
+    return g_open_real ? g_open_real(path, flags, mode) : open(path, flags, mode);
+}
+
 static void lg(const char *fmt, ...)
 {
     char m[256];
     va_list ap; va_start(ap, fmt);
     vsnprintf(m, sizeof(m), fmt, ap); va_end(ap);
     klog("[BFTG-Plus] %s\n", m);
-    int fd = open(LOGFILE, O_WRONLY | O_CREAT | O_APPEND, 0777);
+    int fd = abrir_posix(LOGFILE, O_WRONLY | O_CREAT | O_APPEND, 0777);
     if (fd >= 0) { write(fd, m, strlen(m)); write(fd, "\n", 1); close(fd); }
 }
 
@@ -132,6 +143,125 @@ static int pollasync_hook(int32_t reqId, int32_t *res)
     return r;
 }
 
+/* ---- endereco do nosso servidor ----
+   O jogo so aceita certificado de verdade, entao o login vai em HTTP para o endereco
+   de server.txt. Quando ele abre o global-metadata.dat, entregamos uma copia com o
+   endereco trocado; os arquivos do jogo nao mudam. Sem server.txt, nada e trocado. */
+#define SERVER_TXT BFTG_DIR "/server.txt"
+#define COPIA      BFTG_DIR "/metadata_trocado.dat"
+
+static Detour d_kopen, d_open;
+static char g_server[32];
+static char g_buf[256 * 1024];
+static volatile int g_estado = 0;      /* 0 = ainda nao abriu, 1 = copiando, 2 = copia pronta, 3 = desistiu */
+
+static long le_fd(void *c, void *b, size_t n)          { return (long)sceKernelRead(*(int *)c, b, n); }
+static long grava_fd(void *c, const void *b, size_t n) { return (long)sceKernelWrite(*(int *)c, b, n); }
+
+static bool ler_server(void)
+{
+    int fd = open(SERVER_TXT, O_RDONLY, 0);
+    if (fd < 0) return false;
+    char t[64]; int n = (int)read(fd, t, sizeof(t) - 1); close(fd);
+    if (n <= 0) return false;
+    t[n] = 0;
+    char *p = t; while (*p == ' ' || *p == '\t') p++;
+    p[strcspn(p, " \t\r\n")] = 0;
+    if (!endereco_valido(p)) { lg("server.txt invalido"); return false; }
+    strncpy(g_server, p, sizeof(g_server) - 1);
+    return true;
+}
+
+static bool fazer_copia(const char *path)
+{
+    int in = abrir_posix(path, O_RDONLY, 0);
+    if (in < 0) { lg("nao abri %s: 0x%08x", path, in); return false; }
+    int out = abrir_posix(COPIA, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    if (out < 0) { lg("nao criei a copia: 0x%08x", out); sceKernelClose(in); return false; }
+    int t = endereco_copiar(g_server, le_fd, &in, grava_fd, &out, g_buf, sizeof(g_buf));
+    sceKernelClose(in); sceKernelClose(out);
+    lg("%s: %d troca(s) para %s", path, t, g_server);
+    return t == 1;
+}
+
+/* Troca o caminho se for o arquivo dos enderecos; os outros passam iguais. */
+static const char *trocar_caminho(const char *path)
+{
+    static const char alvo[] = "global-metadata.dat";
+    size_t n = path ? strlen(path) : 0;
+    if (n < sizeof(alvo) - 1 || strcmp(path + n - (sizeof(alvo) - 1), alvo) != 0) return path;
+    /* O jogo tem uma copia vazia deste arquivo em Native/Data: se a troca falhar,
+       tentamos de novo na proxima abertura, ate 8 vezes. */
+    static int tentativas = 0;
+    if (__sync_bool_compare_and_swap(&g_estado, 0, 1)) {
+        bool ok = fazer_copia(path);
+        if (ok) {
+            char m[96];
+            snprintf(m, sizeof(m), "BFTG Online: servidor %s", g_server);
+            notificar(m);
+        }
+        g_estado = ok ? 2 : (++tentativas < 8 ? 0 : 3);
+    }
+    while (g_estado == 1) sceKernelUsleep(1000);
+    return g_estado == 2 ? COPIA : path;
+}
+
+/* Nao chamamos o comeco original salvo pelo Detour: ele tem "call" relativo, que quebra
+   quando e copiado para outro lugar. As duas fazem o mesmo que a _open; so muda o erro. */
+static int kopen_hook(const char *path, int flags, OrbisKernelMode mode)
+{
+    int fd = abrir_posix(trocar_caminho(path), flags, mode);
+    return fd >= 0 ? fd : (int)(0x80020000u + (unsigned)*__error());
+}
+
+static int open_hook(const char *path, int flags, int mode)
+{
+    return abrir_posix(trocar_caminho(path), flags, mode);
+}
+
+static void *no_libkernel(const char *sym)
+{
+    void *f = NULL;
+    int32_t h = achar_modulo("libkernel.sprx");
+    if (h < 0) h = 0x2001;
+    return sceKernelDlsym(h, sym, &f) == 0 ? f : NULL;
+}
+
+/* O desvio escreve 14 bytes: a funcao nao pode terminar antes disso. */
+static bool cabe_desvio(const void *f)
+{
+    const uint8_t *p = (const uint8_t *)f; size_t n = 0;
+    while (n < 14) {
+        hde64s hs; unsigned t = hde64_disasm(p + n, &hs);
+        if (!t || (hs.flags & F_ERROR)) return false;
+        if (n + t < 14 && (hs.opcode == 0xC3 || hs.opcode == 0xE9 || hs.opcode == 0xEB)) return false;
+        n += t;
+    }
+    return true;
+}
+
+static bool desviar(Detour *d, const char *nome, void *f, void *hook)
+{
+    if (!f) { lg("%s: nao achei", nome); return false; }
+    const uint8_t *b = (const uint8_t *)f; char hx[80]; int k = 0;
+    for (int i = 0; i < 24; i++) k += snprintf(hx + k, sizeof(hx) - k, "%02x ", b[i]);
+    bool ok = f != (void *)g_open_real && cabe_desvio(f);
+    if (ok) { Detour_Construct(d, DetourMode_x64); ok = Detour_DetourFunction(d, (uint64_t)f, hook) != NULL; }
+    lg("%s=%p %s %s", nome, f, ok ? "desviada" : "NAO desviada", hx);
+    return ok;
+}
+
+static void ligar_endereco(void)
+{
+    if (!ler_server()) { lg("sem server.txt: login continua no endereco original"); return; }
+    g_open_real = (open_t)no_libkernel("_open");
+    lg("server=%s _open=%p", g_server, (void *)g_open_real);
+    if (!g_open_real) { notificar("BFTG Online: nao achei a _open (ver plugin.log)"); return; }
+    desviar(&d_kopen, "sceKernelOpen", no_libkernel("sceKernelOpen"), (void *)&kopen_hook);
+    if (!desviar(&d_open, "open", no_libkernel("open"), (void *)&open_hook))
+        notificar("BFTG Online: open nao desviada (ver plugin.log)");
+}
+
 static bool iniciado = false;
 
 static int32_t bftg_start(const char *via)
@@ -143,6 +273,8 @@ static int32_t bftg_start(const char *via)
     memset(&ai, 0, sizeof(ai));
     sceKernelGetAppInfo(0, &ai);
     lg("== BFTG-Plus start (via %s) TitleId=%s", via, ai.TitleId);
+
+    ligar_endereco();
 
     const char *m1 = NULL, *m2 = NULL;
     void *fcheck = resolver_qualquer("sceNpCheckPlus", &m1);
@@ -161,8 +293,8 @@ static int32_t bftg_start(const char *via)
     Detour_DetourFunction(&d_poll,  (uint64_t)fpoll,  (void *)&pollasync_hook);
 
     lg("hooks de PS Plus instalados");
-    notificar("BFTG+: PS Plus liberado (captura)");
-    return 0;
+    notificar("BFTG Online: plugin carregado");
+        return 0;
 }
 
 int32_t ENTRADA module_start(size_t argc, const void *args) { (void)argc; (void)args; return bftg_start("module_start"); }

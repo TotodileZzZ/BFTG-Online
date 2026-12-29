@@ -1,0 +1,14 @@
+[Unit]
+Description=Power Rangers BFTG login, fila, ranqueada e arena (servidor proprio)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/bftg-local
+ExecStart=/usr/bin/python3 -X utf8 -u %h/bftg-local/login_bftg.py --bind 0.0.0.0 --banco %h/bftg-local/contas.db
+Restart=always
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

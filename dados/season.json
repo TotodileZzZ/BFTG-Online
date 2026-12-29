@@ -1,0 +1,17 @@
+{
+ "min_show_league": 16,
+ "reward_banners": [
+  510202600,
+  510202601,
+  510202602,
+  510202603,
+  510202604
+ ],
+ "reward_rank": 1000,
+ "season_interval": 2676600,
+ "season_leaderboard": 56,
+ "season_now": 1796157000,
+ "season_number": 57,
+ "season_prev": 1793565000,
+ "top_shown_count": 1000
+}

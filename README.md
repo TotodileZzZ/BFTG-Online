@@ -1,83 +1,114 @@
-# BFTG-Online — servidor próprio de online para Power Rangers: Battle for the Grid
+# BFTG-Online: servidor próprio de online para Power Rangers: Battle for the Grid
 
-Servidor de fãs que substitui o backend oficial **nWay** do *Power Rangers: Battle for the Grid*
-(que **fechou em 31/12/2026**), para jogar o **online entre amigos** em **PS4** e **PC (Steam)** —
-com **crossplay** entre as duas plataformas. PS5 é um TODO (ver no fim).
+Servidor de fãs que substitui o backend oficial da **nWay** no *Power Rangers: Battle for the Grid*
+(que **fecha em 31/12/2026**), para jogar o online entre amigos no **PS4** e no **PC (Steam)**, com **crossplay**.
 
-> Projeto pessoal, para consoles com jailbreak / cópias próprias. Não distribui o jogo nem qualquer
-> conteúdo da nWay/Hasbro. Só reimplementa o protocolo de rede para preservar o modo online.
+> Projeto pessoal, para consoles com jailbreak e cópias próprias. Não inclui o jogo nem libera DLC.
+> Só refaz o protocolo de rede para preservar o modo online.
 
-## O que funciona
-- **Login** no online (o jogo autentica no nosso servidor).
-- **Salas** (casual/custom): criar, procurar, entrar, chat, sair — com lista de jogadores e o time de cada um.
-- **Partida completa**: fila → pronto → começar → fim, e a **luta em P2P** (mesmo netcode do oficial).
-- **Crossplay PS4 × PC**.
+## Situação (28/12/2026)
 
-## O que NÃO funciona (e por quê)
-- **Ranqueado**, **placar (leaderboard)** e **amigos**: esses recursos moram no *frontend* HTTPS
-  (`prod.prcon.nwaygames.com`), que é criptografado e não passa pelos canais que o servidor controla.
-  Reproduzi-los exigiria implementar um backend HTTPS inteiro **e** o console confiar num certificado
-  próprio (bloqueio no PS4). Para dois amigos, as **Salas já entregam a partida 1v1 real**.
+| | PC (Steam) | PS4 (GoldHEN) | PS5 |
+|---|---|---|---|
+| Login, perfil e progresso | ✅ | ✅ | falta testar |
+| Salas (criar, procurar, entrar, chat) | ✅ | ✅ | falta testar |
+| Luta por sala, PC × PS4 | ✅ | ✅ | falta testar |
+| Ranqueada, PC × PS4 | ✅ | ✅ | falta testar |
+| 8 lutas de classificação | feito, falta testar no jogo | feito, falta testar no jogo | |
 
-## Como funciona (resumo técnico)
-- O jogo fala com `lobby.nwayplay.io` (porta **8190**) e `message.nwayplay.io` (porta **8090**) por
-  **TCP com JSON em texto** (sem TLS). Framing: **8 bytes little-endian** (tamanho total do quadro,
-  incluindo o cabeçalho) + **JSON UTF-8**.
-- Cada requisição tem `path` + `counter`; a resposta ecoa os dois + `result` (0 = ok) / `error` / `maintenance`.
-- Notificações do servidor usam `path:"cmd"` + um `code` numérico (ex.: 1020 conta, 3000 entrou na sala,
-  3050 fila, 3052 início da partida...).
-- A partida é **P2P**: no início (`code 3052`) o servidor manda `arenaServerInfo` **vazio** e os dois
-  clientes se conectam direto (não há "servidor de arena").
-- O **token** de login ainda vem do `prod.prcon` **real** (HTTPS), que fica **sem redirecionar**. Enquanto
-  o frontend oficial estiver vivo, o login funciona assim; para funcionar 100% sem a nWay seria preciso
-  um emissor de token próprio (TODO).
+Nada disso passa pela nWay. Testado com a versão **2.9.2** do jogo.
 
-## Componentes
+**Valores estimados** (nunca gravados no oficial): o XP da vitória em sala (100) e a liga que alguns resultados da
+classificação dão. Vieram do oficial: 540 de XP por vitória ranqueada, 12 por derrota, ±1 troféu e a tabela de ligas.
+
+**Não tem:** lista de amigos da nWayPlay.
+
+## Como funciona
+1. O jogo pede `/auth/version` ao endereço que está no `global-metadata.dat`. O oficial é HTTPS e o jogo recusa
+   certificado próprio, então o plugin entrega uma **cópia desse arquivo com o nosso endereço em HTTP**.
+   O arquivo do jogo não muda.
+2. O nosso login responde com o resto dos endereços, usando o mesmo IP pelo qual o jogo chegou. Por isso funciona na
+   rede de casa e no ZeroTier sem configurar nada, e **não precisa de DNS nem de `hosts`**.
+3. As lutas (sala e ranqueada) passam pela **arena**, que repassa os golpes de um jogador para o outro.
+
+| Porta TCP | Programa | Para quê |
+|---|---|---|
+| 25000 | `login_bftg.py` | conta, perfil, temporada, placar, fila e resultado |
+| 7080 | `login_bftg.py` | crachá das salas e endereços |
+| 26000 | `login_bftg.py` | arena (a luta) |
+| 8190 / 8090 | `server_bftg.py` | salas e mensagens |
+
+Detalhes da fila e da arena: [PROTOCOLO_ARENA.md](PROTOCOLO_ARENA.md).
+
+## Servidor
+Precisa só de **Python 3**, sem instalar nada. Os dois programas rodam juntos, na mesma máquina:
+```
+python3 -X utf8 -u login_bftg.py  --bind 0.0.0.0
+python3 -X utf8 -u server_bftg.py --bind 0.0.0.0
+```
+As contas ficam no `contas.db`, criado na primeira vez. **Faça backup dele**: é o progresso de todo mundo.
+
+No Linux, para ligar sozinho, copie os arquivos para `~/bftg-local/`, os de `servico/` para `~/.config/systemd/user/` e rode:
+```
+systemctl --user daemon-reload
+systemctl --user enable --now bftg-login bftg-online
+loginctl enable-linger
+```
+
+> Feito para rede de casa ou ZeroTier. O login vai em HTTP, sem criptografia: não abra essas portas para a internet.
+
+## PC (Steam)
+1. Baixe o [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases) de 64 bits e copie o
+   `dinput8.dll` dele para a pasta do jogo com o nome **`version.dll`**.
+   Com o nome `dinput8.dll` não funciona: o jogo só carrega essa DLL depois de já ter lido o endereço.
+2. Crie a pasta `plugins` dentro da pasta do jogo e copie para ela o `out/BFTG-Online.asi`.
+3. Na mesma pasta `plugins`, crie o `server.txt` só com o IP do servidor, por exemplo `192.168.3.19`.
+4. Abra o jogo pela Steam e entre no online.
+
+O registro fica em `plugins/BFTG-Online.log`. Para voltar ao normal, apague o `version.dll` e a pasta `plugins`.
+
+## PS4 (GoldHEN)
+1. Copie `out/BFTG-Plus.prx` para `/data/GoldHEN/plugins/`.
+2. No `/data/GoldHEN/plugins.ini`, acrescente:
+   ```
+   [CUSA15284]
+   /data/GoldHEN/plugins/BFTG-Plus.prx
+   ```
+3. Crie `/data/GoldHEN/BFTG/server.txt` só com o IP do servidor.
+4. Abra o jogo. Devem aparecer os avisos **"BFTG Online: plugin carregado"** e **"BFTG Online: servidor ..."**.
+
+O plugin também libera a checagem de PS Plus do online. O registro fica em `/data/GoldHEN/BFTG/plugin.log`.
+Sem o `server.txt`, o login continua no endereço original.
+
+## Trazer a conta oficial (só até 31/12/2026)
+O `capture_login.py` fica entre o jogo e a nWay e grava o login; o `tools/importar_conta.py` leva o nível, os heróis e o
+progresso para o `contas.db`:
+```
+python -X utf8 -u capture_login.py --escuta IP_DESTE_PC
+python -X utf8 tools/importar_conta.py capturas/login_....jsonl contas.db
+```
+Aponte o `server.txt` para esse PC durante a gravação, com o nosso `login_bftg.py` parado nele.
+O gravador pede um certificado qualquer em `cert/`:
+`openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=bftg -keyout cert/servidor.key -out cert/servidor.pem`
+
+**As gravações têm token e dados pessoais. Nunca publique a pasta `capturas/`.**
+
+## Arquivos
 | Arquivo | O que é |
 |---|---|
-| `server_bftg.py` | O servidor de fãs (Python 3, só stdlib). Escuta 8190 (lobby) + 8090 (msg). |
-| `plugin/source/main.c` | Plugin GoldHEN **BFTG-Plus**: libera o online numa conta PSN **sem PS Plus** (faz hook de `sceNpCheckPlus`/`sceNpPollAsync`). |
-| `out/BFTG-Plus.prx` | O plugin já compilado (pronto pra usar no PS4). |
-| `tools/build.sh` | Compila o plugin (precisa do OpenOrbis Toolchain + GoldHEN SDK; ajuste os caminhos no topo). |
-| `tools/test_client.py` | Teste local: 2 clientes simulados (login/sala/busca/entrar/chat/partida). |
-| `tools/instalar-dns-bftg.sh` | (Linux/dnsmasq) redireciona `lobby/message.nwayplay.io` → o servidor. |
-| `tools/apontar_steam_*.cmd` | (Windows) aponta a Steam pro servidor via arquivo `hosts`. |
-| `capture_proxy.py` | Ferramenta usada para **capturar** o protocolo real (referência/dev). |
+| `login_bftg.py` | Login, perfil, temporada, fila, ranqueada e resultado |
+| `arena_bftg.py` | A fila e a arena, usadas pelo `login_bftg.py` |
+| `server_bftg.py` | Salas e mensagens |
+| `stun_bftg.py` | STUN próprio. Hoje não é usado, porque a luta passa sempre pela arena |
+| `dados/` | Tabelas do jogo: ligas, níveis, temporada, heróis |
+| `servico/` | Serviços do systemd para o Linux |
+| `plugin/` e `out/BFTG-Plus.prx` | Plugin do PS4: código e pronto para usar |
+| `plugin_pc/` e `out/BFTG-Online.asi` | Plugin do PC: código e pronto para usar |
+| `capture_login.py`, `capture_proxy.py` | Gravadores do protocolo oficial |
+| `tools/build.sh`, `tools/build_pc.sh` | Compilam os plugins (o do PS4 usa OpenOrbis e o SDK do GoldHEN; ajuste os caminhos) |
+| `tools/teste_login.py`, `tools/test_client.py` | Testes sem o jogo |
+| `tools/ver_login.py`, `tools/ver_arena.py` | Resumem as gravações |
+| `tools/desapontar_login.cmd`, `tools/desapontar_steam.cmd` | Limpam as linhas antigas do `hosts` |
+| `tools/apontar_steam_*.cmd`, `tools/instalar-dns-bftg.sh`, `tools/trocar_endereco.py` | Jeito antigo, por `hosts`, DNS ou troca do arquivo. Só para gravar o oficial |
 
-> Os IPs nos scripts (`192.168.3.x`) são **exemplos** da minha rede — ajuste pra sua.
-
-## Setup — servidor
-Roda em qualquer máquina com Python 3 (PC Windows, Linux, etc.). Sem dependências externas.
-```
-python -X utf8 -u server_bftg.py --bind 0.0.0.0
-```
-Escuta `0.0.0.0:8190` (lobby) e `0.0.0.0:8090` (msg). Em Linux dá pra rodar como serviço `systemd --user`
-(é assim que rodo no meu servidor doméstico, 24/7).
-
-## Setup — PS4
-1. **Plugin**: copie `out/BFTG-Plus.prx` pra `/data/GoldHEN/plugins/` e registre no
-   `/data/GoldHEN/plugins.ini`, na seção do jogo (ex.: `[CUSA15284]`), apontando pro `.prx`.
-   (Só é necessário se a sua conta PSN **não tem PS Plus**; o online do jogo exige Plus, e o plugin libera.)
-2. **Servidor** rodando numa máquina da sua rede (ex.: `192.168.3.19`).
-3. **DNS**: aponte o DNS do PS4 pra essa máquina e faça ela redirecionar
-   `lobby.nwayplay.io` e `message.nwayplay.io` → o IP do servidor, deixando `prod.prcon.nwaygames.com`
-   **real** (pro token). Em Linux/dnsmasq use `tools/instalar-dns-bftg.sh`.
-4. Abra o jogo → online → **Salas**.
-
-## Setup — PC (Steam)
-1. **Servidor** rodando (pode ser a mesma máquina).
-2. Edite o `hosts` do Windows (como admin) apontando `lobby.nwayplay.io` e `message.nwayplay.io`
-   → o IP do servidor (deixe `prod.prcon` em paz). Há atalhos prontos em `tools/` (ex.:
-   `apontar_steam_pro_servidor.cmd`); `desapontar_steam.cmd` reverte.
-3. Abra o jogo → online → **Salas**. Entra na mesma sala do PS4 (crossplay).
-
-## Teste local (sem o jogo)
-```
-python -X utf8 -u server_bftg.py --lobby-port 18190 --msg-port 18090 &
-python -X utf8 -u tools/test_client.py 18190 18090
-```
-Simula 2 jogadores e valida o fluxo inteiro (login → sala → busca → entrar → chat → partida).
-
-## PS5 — TODO
-Portar quando eu tiver o jogo no PS5. O servidor e o protocolo são os mesmos (crossplay); muda só a
-forma de liberar o online / rodar o plugin no PS5.
+Os IPs `192.168.3.x` nos scripts são da minha rede: troque pelos da sua.

@@ -1,0 +1,32 @@
+{
+ "blacklisted_content": [],
+ "market_url": "https://battleforthegrid.com/",
+ "result": 0,
+ "settings": {
+  "countrycode": "us",
+  "servercheck": "False",
+  "servercheckmessage": "test",
+  "patchInfoURL": "",
+  "developmentMode": "False",
+  "Build": {
+   "gameZone": "FUNCTION_QA"
+  },
+  "GamePlay": {},
+  "Connection": {
+   "frontendServer": "https://prod.prcon.nwaygames.com:25000",
+   "notificationServer": "",
+   "spectatorServer": "https://spectator.prcon.nwaygames.com/",
+   "nwayplayServer": "https://api.nwayplay.io:7080"
+  },
+  "Patch": {
+   "patchInfoURL": "",
+   "patchCheckType": "None",
+   "patchCheckSize": 0,
+   "patchShowSize": false
+  },
+  "branch": "",
+  "patch_version": "",
+  "compatible_patch_version": 0,
+  "ironSourceAppID": {}
+ }
+}

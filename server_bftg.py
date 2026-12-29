@@ -3,10 +3,9 @@
 """
 Servidor de fãs do Power Rangers: Battle for the Grid (backend nWay).
 
-Reproduz o protocolo capturado (D:\\Cs\\Desktop\\PR-BFTG\\capturas\\) pra que o
-jogo entre no NOSSO servidor em vez do oficial (que fecha 31/12/2026). Esta 1a
-versão cobre LOGIN + LOBBY + SALAS CUSTOM (criar/procurar/entrar/sair/chat). A
-PARTIDA em si (o "arena", code 3052) ainda não — falta capturar com 2 jogadores.
+Cuida das SALAS: presença, criar/procurar/entrar/sair, chat e o aviso de início da
+luta (3052). O login, a fila, a ranqueada e a arena ficam no login_bftg.py, que deve
+rodar junto: é ele que diz ao jogo o endereço deste servidor.
 
 Protocolo (lobby 8190 e mensagens 8090): TCP com quadros de 8 bytes LE (tamanho
 TOTAL, inclui o cabeçalho) + JSON UTF-8 compacto. Pedido tem `path`+`counter`;
@@ -16,9 +15,6 @@ vêm com `path:"cmd"` + `code` (1020 conta, 1030 amigo/presença, 1031 msg de sa
 aceitamos qualquer token e lemos pid/nome do próprio JWT (sem validar assinatura).
 
 Uso:  python -X utf8 -u server_bftg.py [--lobby-port 8190] [--msg-port 8090]
-Pra o jogo chegar aqui: DNS manda lobby/message.nwayplay.io -> este PC, e ESTE
-servidor fica no lugar do proxy de captura nessas portas. O frontend (token) pode
-continuar real (prod.prcon) enquanto a nWay viver.
 """
 import asyncio, struct, json, base64, time, argparse, uuid
 from datetime import datetime
@@ -225,14 +221,6 @@ async def h_cqstatus(conn, req):
 async def h_presence(conn, req):
     p = conn.player
     pres = req.get("presence", 2)
-    # Ranqueado = presence 3 SEM estar numa sala. Nosso servidor nao tem ranqueado:
-    # responde "indisponivel" pra o jogo mostrar o erro, em vez de cair no bot.
-    # (numa sala normal o presence 3 vem COM lobby_id -> nao barra)
-    if pres == 3 and p and not p.lobby_id:
-        log("RANQUEADO barrado (presence 3 sem sala) de %s" % p.display)
-        o = ok(req); o["result"] = 1
-        o["error"] = {"num": 503, "text": "Modo Ranqueado indisponivel neste servidor. Jogue pelas Salas."}
-        return o
     if p:
         p.presence = pres
         await push_to(p.pid, "msg", 1030,
@@ -509,7 +497,7 @@ async def main():
     log("=== servidor BFTG (fãs) no ar ===")
     log("lobby  %s:%d" % (args.bind, args.lobby_port))
     log("msg    %s:%d" % (args.bind, args.msg_port))
-    log("(salas + partida P2P OK; ranqueado/matchmaker ainda não)")
+    log("(login, fila, ranqueada e arena ficam no login_bftg.py)")
     await asyncio.gather(s1.serve_forever(), s2.serve_forever())
 
 if __name__ == "__main__":
