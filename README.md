@@ -13,12 +13,31 @@ Servidor de fãs que substitui o backend oficial da **nWay** no *Power Rangers: 
 |---|---|---|---|---|
 | Login, perfil e progresso | ✅ | ✅ | ✅ | ✅ |
 | Salas (criar, procurar, entrar) | ✅ | ✅ | ✅ | ✅ criou a sala |
-| Luta por sala | ✅ com o PS4 e o Switch | ✅ com o PC e o PS5 | ✅ com o PS4 | ✅ com o PC |
+| Luta por sala | ✅ com o PS4 e o Switch | ✅ com o PC, o PS5 e o Switch | ✅ com o PS4 e o Switch | ✅ com o PC, o PS4 e o PS5 |
+| Assistir enquanto espera a vez na sala | ✅ | ✅ | falta testar | ✅ |
 | Ranqueada | ✅ com o PS4 | ✅ com o PC e o PS5 | ✅ com o PS4 | falta testar |
 | Classificação de 3 lutas | ✅ | ✅ | falta testar | falta testar |
-| Placar e perfil | ✅ | ✅ | ✅ | falta testar |
+| Placar e perfil | ✅ | ✅ | ✅ | ✅ |
 
 Nada disso passa pela nWay. Testado com a versão **2.9.2** do jogo.
+
+### Ainda não testado
+- **Fila ranqueada com mais de 2 pessoas procurando ao mesmo tempo.** Só foi testada com duas. O servidor junta quem chega com
+  quem espera há mais tempo e tira os dois da fila, então quem já está lutando não deve ser escolhido.
+  Uma simulação com 6 pessoas formou os pares certos, mas isso **ainda não foi visto no jogo**.
+- **Ranqueada no Switch**, com qualquer outro aparelho.
+
+### Salas com 3 ou mais pessoas
+Testado em 30/12/2026 com os quatro aparelhos na mesma sala:
+- Lutam os **dois primeiros da fila**. Quem espera **assiste à luta**, com alguns segundos de atraso, e depois volta para a sala.
+- No fim, quem ganhou fica e quem perdeu vai para o fim da fila.
+- Se o dono da sala sai, outra pessoa vira dona na hora e a sala continua.
+
+Ainda não fazem nada no servidor: expulsar alguém, passar a sala para outra pessoa sem sair, mudar as opções da sala depois de
+criada e os convites.
+
+> Se você já usava uma versão anterior do servidor, **feche e abra o jogo** depois de atualizar: o endereço de assistir só é lido
+> quando o jogo abre. Sem isso, quem espera fica preso em "Conectando ao oponente".
 
 **Valores estimados** (nunca gravados no oficial): o XP da vitória em sala (100) e a liga que alguns resultados da
 classificação dão. Vieram do oficial: 540 de XP por vitória ranqueada, 12 por derrota, ±1 troféu e a tabela de ligas.
@@ -59,7 +78,7 @@ python3 -X utf8 -u login_bftg.py --banco copia.db --inicio 1798570317
 
 | Porta TCP | Programa | Para quê |
 |---|---|---|
-| 25000 | `login_bftg.py` | conta, perfil, temporada, placar, fila e resultado |
+| 25000 | `login_bftg.py` | conta, perfil, temporada, placar, fila, resultado e assistir à luta |
 | 7080 | `login_bftg.py` | crachá das salas e endereços |
 | 26000 | `login_bftg.py` | arena (a luta) |
 | 8190 / 8090 | `server_bftg.py` | salas e mensagens |
@@ -171,6 +190,7 @@ O gravador pede um certificado qualquer em `cert/`:
 | `capture_login.py`, `capture_proxy.py` | Gravadores do protocolo oficial |
 | `tools/build.sh`, `tools/build_pc.sh` | Compilam os plugins (os do PS4 e do PS5 usam OpenOrbis e o SDK do GoldHEN; ajuste os caminhos) |
 | `tools/teste_login.py`, `tools/teste_temporada.py`, `tools/teste_conta_nova.py`, `tools/test_client.py` | Testes sem o jogo |
+| `tools/teste_fila.py`, `tools/teste_assistir.py` | Testes sem o jogo da sala com 3 pessoas e de quem assiste |
 | `tools/ver_login.py`, `tools/ver_arena.py` | Resumem as gravações |
 | `tools/desapontar_login.cmd`, `tools/desapontar_steam.cmd` | Limpam as linhas antigas do `hosts` |
 | `tools/apontar_steam_*.cmd`, `tools/instalar-dns-bftg.sh`, `tools/trocar_endereco.py` | Jeito antigo, por `hosts`, DNS ou troca do arquivo. Só para gravar o oficial (o `trocar_endereco.py` também prepara o arquivo do Switch) |

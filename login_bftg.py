@@ -219,7 +219,7 @@ class Pedido:
 def p_version(p):
     v = json.loads(json.dumps(VERSAO))
     v["settings"]["Connection"].update(frontendServer=f"http://{p.host}:{PORTAS['conta']}",
-                                       nwayplayServer=f"http://{p.host}:{PORTAS['nway']}", spectatorServer="")
+                                       nwayplayServer=f"http://{p.host}:{PORTAS['nway']}", spectatorServer=f"http://{p.host}:{PORTAS['conta']}")
     v["settings"] = json.dumps(v["settings"])
     return v
 
@@ -471,6 +471,10 @@ def p_match_find(p):
 def p_match_poll(p):
     m = p.partidas.achou(p.pid)
     if not m: return p.ok({"match_id": "0"}, msg="Match not assigned to user", pid=p.pid, url=f"http://{p.host}:{PORTAS['conta']}/")
+    return p.ok(dados_da_luta(p, m))
+
+
+def dados_da_luta(p, m):
     def perfil(pid):
         x, i = m.perfis[pid], m.pids.index(pid)
         return {"age": None, "channel_id": x["channel_id"], "client_version": "", "cr_diff": None, "crossplay_enabled": x["crossplay_enabled"],
@@ -479,14 +483,24 @@ def p_match_poll(p):
                 "mmr": x["user_stats"]["trophies"], "patch_version": x["patch"], "pid": pid, "profile": x["profile"], "rank": 0, "region": "SA",
                 "team": m.times[pid], "user_stats": x["user_stats"], "version": "2.9.2"}
     a = PORTAS["arena"]
-    return p.ok({"match_id": m.id, "result": 0, "rsa_priv": None, "rsa_pub": None, "match": {
+    return {"match_id": m.id, "result": 0, "rsa_priv": None, "rsa_pub": None, "match": {
         "arena": {"healthy": True, "tcp_host": p.host, "tcp_port": a, "udp_host": p.host, "udp_port": a, "ws_host": "", "ws_port": 0},
         "code": None, "create_type": m.tipo, "game_result": -1, "id": m.id, "lobby_id": None, "match_settings": m.ajustes, "pid_slots": m.pids,
         "profiles": {x: perfil(x) for x in m.pids}, "rematch": False,
         "rollback_limit_info": {"consecutive_in_row_millisec": 1000, "rollback_limit_count": 1, "rollback_limit_frames": 70},
         "spectator": {"buffer_frame": 120, "delay_frame": 0, "fast_foward_speed_multiplier": 40, "prepare_frame": 300, "speed_up_ratio": 1.1,
                       "speed_up_threshold_1": 1.8, "speed_up_threshold_2": 2.5, "status_poll_interval": 1.0},
-        "stage_name": m.palco, "state": 0, "stun": {"ip": p.host, "port": 3478}, "timestamp": int(m.criada)}})
+        "stage_name": m.palco, "state": 0, "stun": {"ip": p.host, "port": 3478}, "timestamp": int(m.criada)}}
+
+
+def assistir(p, cam):
+    """/spectator/match/<id>/metadata | info | data/<de>/<ate>: quem espera a vez na sala assiste a luta."""
+    x = re.fullmatch(r"/spectator/match/([^/]{1,128})/(?:(metadata|info)|data/(\d{1,7})/(\d{1,7}))", cam)
+    m = x and p.partidas.por_id.get(x[1])
+    # luta que ja acabou nao abre: com o erro o jogo devolve a pessoa para a sala
+    if not m or (x[2] == "metadata" and m.acabou): raise Erro(404, "luta nao encontrada")
+    if x[2] == "metadata": log(f"ASSISTIR {m.id[:8]}: {p.ip} entrou"); return p.ok(dados_da_luta(p, m))
+    return p.ok(m.andamento()) if x[2] else m.trecho(int(x[3]), int(x[4]))
 
 
 # Classificacao da temporada: ate acabar nao ha trofeu, liga nem posicao. Quantas lutas sao vem de cada conta (sem_classificar).
@@ -588,8 +602,8 @@ class Atende(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def responde(self, st, o):
-        b = json.dumps(o, ensure_ascii=False).encode()
-        self.send_response(st); self.send_header("Content-Type", "application/json")
+        b = o if isinstance(o, bytes) else json.dumps(o, ensure_ascii=False).encode()
+        self.send_response(st); self.send_header("Content-Type", "application/octet-stream" if b is o else "application/json")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def trata(self):
@@ -606,6 +620,7 @@ class Atende(http.server.BaseHTTPRequestHandler):
             if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host): host = self.connection.getsockname()[0]
             p = Pedido(corpo, ip, self.server.publico or host, self.server.banco, self.server.partidas)
             if self.server.papel == "nway": f = NWAY.get(cam)
+            elif cam.lstrip("/").startswith("spectator/"): c = "/" + cam.lstrip("/"); f = lambda p: assistir(p, c)
             else:
                 girar(self.server.banco); f = ABERTOS.get(cam)
                 if not f and cam in COM_SESSAO: p.sessao(); f = COM_SESSAO[cam]

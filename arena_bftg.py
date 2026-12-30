@@ -11,6 +11,7 @@ log = lambda *a: print(datetime.now().strftime("%H:%M:%S.%f")[:-3], *a, flush=Tr
 PALCOS = ("Arena_Harwood_County", "Arena_SPD_Base", "Arena_Command_Center")
 ESPERA_FILA, SEM_POLL, ESPERA_ENTRAR, ESPERA_CARREGAR, PARTIDA_MAX, GUARDA = 180, 20, 40, 120, 3600, 900
 ATRASO_GOLPE, LARGADA_MS = 4, 2000
+FOLGA_ASSISTIR, FIM_ASSISTIR = 60, 4      # quadros de folga para golpe atrasado; segundos entre o resultado e o "acabou"
 
 
 def tipo(nome):
@@ -58,6 +59,35 @@ class Partida:
         self.palco, self.criada = random.choice(PALCOS), time.time()
         self.con, self.carregou, self.fins, self.saiu = {}, set(), {}, set()
         self.t0, self.acabou, self.vencedor, self.aplicada, self.saidas = None, None, None, False, {}
+        self.semente, self.blocos, self.novos, self.seguro, self.abortou = 0, [], ([], []), 0, None
+
+    # ---------- quem assiste (lido no codigo do jogo: SpectatorMatchConnection, SpectatorData, SpectatorSimulationHandler) ----------
+    # O espectador recebe so os botoes e refaz a luta: cada bloco traz as MUDANCAS de botao dos dois lados e ate que quadro ja da para simular.
+    def quadro_agora(self): return int((time.monotonic() - self.t0) * 60) if self.t0 else 0
+
+    def golpe(self, lado, b):
+        """CCA_Action: o botao vale ATRASO_GOLPE quadros depois do quadro enviado."""
+        f, n = struct.unpack_from("<HH", b, 14)
+        if not n: return
+        f += (self.quadro_agora() - f + 32768) // 65536 * 65536 + ATRASO_GOLPE      # o quadro vem em 16 bits
+        if f <= self.seguro: log(f"ASSISTIR {self.id[:8]}: golpe do quadro {f} chegou depois do {self.seguro}")
+        self.novos[lado].append((f, struct.unpack_from("<I", b, 18)[0]))
+
+    def fecha_bloco(self, ate):
+        self.seguro = max(self.seguro, ate); b = struct.pack("<HH", 1, 2)       # 1 rodada, 2 jogadores
+        for g in self.novos:
+            b += struct.pack("<H", len(g)) + b"".join(struct.pack("<iI", *x) for x in g) + struct.pack("<i", self.seguro); g.clear()
+        self.blocos.append(b + struct.pack("<Qii", self.semente, 0, self.seguro))
+
+    def andamento(self):
+        fim = self.acabou and (self.abortou is not None or time.time() - self.acabou > FIM_ASSISTIR)
+        return {"is_finished": bool(fim), "user_status": [7 if self.abortou == i else 0 for i in (0, 1)],        # 7 = desistiu
+                # a rodada 0 vai SEMPRE, mesmo antes da largada: com a lista vazia o jogo procura a rodada -1, da erro e trava no carregamento
+                "rounds_info": [{"round": 0, "start_offset": 0, "end_offset": max(len(self.blocos) - 1, 0), "random_seed": self.semente,
+                                 "result": self.vencedor if self.acabou else -1}]}
+
+    def trecho(self, de, ate):
+        b = self.blocos[max(de, 0):ate + 1]; return struct.pack("<H", len(b)) + b"".join(b)
 
 
 class Partidas:
@@ -109,6 +139,7 @@ class Partidas:
 
     def fim(self, p, vencedor, motivo):
         if p.acabou: return
+        if p.blocos: p.fecha_bloco(p.quadro_agora())        # o ultimo bloco sai junto com o resultado
         p.vencedor, p.acabou = vencedor, time.time()
         self.manda(p, quadro("AC_RoundEnd", struct.pack("<BI", 1, vencedor)))
         log(f"FIM {p.id[:8]}: venceu o lado {vencedor} ({motivo})")
@@ -122,11 +153,12 @@ class Partidas:
             if time.time() > lim: return self.fim(p, next(iter(p.carregou), 0), "o outro nao carregou")
             await asyncio.sleep(0.05)
         if p.acabou: return
-        ms = int(time.time() * 1000)
-        self.manda(p, quadro("AC_StartRound", struct.pack("<IIQQ", 0, random.getrandbits(31), ms, ms + LARGADA_MS)))
+        ms = int(time.time() * 1000); p.semente = random.getrandbits(31)
+        self.manda(p, quadro("AC_StartRound", struct.pack("<IIQQ", 0, p.semente, ms, ms + LARGADA_MS)))
         log(f"LARGADA {p.id[:8]}"); await asyncio.sleep(LARGADA_MS / 1000); p.t0 = time.monotonic(); n = 0
         while not p.acabou and p.con:
             q = int((time.monotonic() - p.t0) * 1000); self.manda(p, quadro("AC_Frame", struct.pack("<QI", q, q * 60 // 1000))); n += 1
+            if n % 3 == 0 and p.quadro_agora() > FOLGA_ASSISTIR: p.fecha_bloco(p.quadro_agora() - FOLGA_ASSISTIR)
             if p.fins and time.time() - min(x[0] for x in p.fins.values()) > 5: self.decide(p)
             if q > PARTIDA_MAX * 1000: self.fim(p, 0, "tempo maximo")
             await asyncio.sleep(max(0, p.t0 + n * 0.2 - time.monotonic()))
@@ -157,7 +189,9 @@ class Partidas:
                     if len(p.con) == 2: p.tarefa = asyncio.create_task(self.conduz(p))
                     else: p.espera = asyncio.create_task(self.sozinho(p))
                 elif not p: raise ValueError("falou antes de entrar")
-                elif nome == "CCA_Action": self.manda(p, quadro(nome, b), menos=lado)      # o golpe vai igual para o outro
+                elif nome == "CCA_Action":
+                    self.manda(p, quadro(nome, b), menos=lado)      # o golpe vai igual para o outro
+                    if not p.acabou: p.golpe(lado, b)
                 elif nome == "CA_UpdateLoadingProgress":
                     if struct.unpack("<I", b[:4])[0] >= 100: p.carregou.add(lado)
                 elif nome == "CA_RoundEnd":
@@ -175,7 +209,7 @@ class Partidas:
                 if not p.acabou:
                     log(f"ARENA {p.id[:8]}: lado {lado} saiu no meio")
                     if len(p.fins) and lado in p.fins: self.decide(p)
-                    else: self.manda(p, quadro("AC_OpponentAborted")); self.fim(p, 1 - lado, "o outro saiu")
+                    else: p.abortou = lado; self.manda(p, quadro("AC_OpponentAborted")); self.fim(p, 1 - lado, "o outro saiu")
             w.close()
 
     async def sozinho(self, p):

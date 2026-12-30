@@ -40,3 +40,27 @@ Quadro: `u32 tamanho total` + `u32 tipo` + corpo, little-endian. Texto: `u16 tam
 
 Se a arena não consegue ligar os dois direto (P2P), ela escolhe TCP_RELAY. Foi o caso nas duas lutas gravadas, talvez por causa do
 gravador no meio. A nossa arena usa sempre TCP_RELAY.
+
+## Assistir (HTTP, porta 25000)
+Lido no código do jogo em 30/12/2026; **não foi gravado no oficial**. O endereço base é o `spectatorServer`, que vem com os outros
+endereços e só é lido quando o jogo abre. `<id>` é o da luta na arena. Quem assiste recebe só os botões e o jogo refaz a luta.
+
+| pedido | resposta |
+|---|---|
+| `POST /spectator/match/<id>/metadata` | os mesmos dados do `/match/poll` |
+| `POST /spectator/match/<id>/info`, repetido durante a luta | `is_finished`, `user_status` (um por lado; 7 = desistiu) e `rounds_info` |
+| `GET /spectator/match/<id>/data/<de>/<até>` | os blocos de botões, binário; os dois números entram na conta |
+
+- `rounds_info`: `round`, `start_offset`, `end_offset` (último bloco pronto), `random_seed` (a semente do AC_StartRound) e `result`
+  (-1 enquanto luta, depois o lado vencedor).
+- A rodada 0 tem de estar na lista **mesmo antes da largada**. Com a lista vazia, o jogo trava em "Carregando partida".
+- O jogo só pede blocos quando `end_offset` é maior que 0.
+
+Binário, little-endian: `u16 blocos`; em cada bloco, `u16 rodadas`; em cada rodada, `u16 jogadores`; em cada jogador, `u16 quantos`,
+(`i32 quadro`, `u32 botões`) × quantos e `i32 último quadro`; no fim da rodada, `u64 semente`, `i32 rodada` e `i32 quadro até onde já
+dá para simular`. Vão só as **mudanças** de botão, e cada uma vale 4 quadros depois do quadro do CCA_Action (o `inputDelay`).
+
+## Fila da sala (TCP 8190)
+- Lutam os dois primeiros da fila. No fim, quem perdeu manda `/lobby/match/finish` com o próprio pid em `pidToExclude`.
+- Quando alguém sai, a ordem dos avisos importa: **3050** (fila), **3004** (novo dono, se for o caso) e **3001** (saiu). Com o 3001 antes
+  do 3004, o jogo de quem ficou fecha com erro.

@@ -74,6 +74,7 @@ class Lobby:
         self.player_blob = {}      # pid -> playerData
         # filas de partida: {num: {"0":[{pid,ready,spectateMode}], "1":[]}}  (num = 0..numOfMatches-1)
         self.queues = {n: {"0": [], "1": []} for n in range(self.num_matches)}
+        self.lutas = {}            # num da fila -> (pids que estão lutando, quando começou)
 
     def add(self, player, blob):
         if player.pid not in self.members:
@@ -231,6 +232,7 @@ async def h_presence(conn, req):
 
 async def h_lobby_create(conn, req):
     p = conn.player
+    await sai_da_sala(p)
     lob = Lobby(p, req)
     lob.add(p, req.get("playerData", ""))
     p.player_data = req.get("playerData", "")
@@ -266,6 +268,8 @@ async def h_lobby_join(conn, req):
         o = ok(req); o["result"] = 1
         o["error"] = {"num": 404, "text": "lobby not found"}
         return o
+    if p.lobby_id != lob.id:
+        await sai_da_sala(p)
     lob.add(p, req.get("playerData", p.player_data))
     log("JOIN %s -> %s" % (p.display, lid))
     # resposta ao que entrou PRIMEIRO (inclui as filas de partida)
@@ -308,25 +312,31 @@ async def h_lobby_message(conn, req):
         await push_to(pid, "lobby", 1031, msg=full)
     return None  # a "resposta" é o broadcast 1031
 
+async def sai_da_sala(p):
+    """Tira o jogador da sala e da fila de luta (saiu, caiu ou foi para outra sala) e avisa quem ficou."""
+    lob = LOBBIES.get(p.lobby_id) if p.lobby_id else None
+    p.lobby_id = None
+    if not lob:
+        return
+    n = tira_da_fila(lob, p.pid)
+    lob.remove(p.pid)
+    if not lob.members:
+        LOBBIES.pop(lob.id, None)
+        return
+    # A ORDEM importa (igual ao oficial): fila sem ele, novo host (3004) e só no fim "saiu" (3001). Com o 3001 antes,
+    # o jogo procura o host antigo, que já não está na lista, e crasha.
+    if n is not None:
+        await lob_push(lob, 3050, lobbyId=lob.id, matchQueues=lob.queues_json(n))
+    if lob.host == p.pid:
+        lob.host = lob.members[0]
+        await lob_push(lob, 3004, lobbyId=lob.id, hostPid=lob.host)
+    await lob_push(lob, 3001, lobbyId=lob.id, pid=p.pid)
+    if n is not None:
+        await tenta_comecar(lob, n)
+
 async def h_lobby_leave(conn, req):
-    p = conn.player
-    if p and p.lobby_id:
-        lob = LOBBIES.get(p.lobby_id)
-        if lob:
-            left_pid = p.pid
-            lob.remove(left_pid)
-            p.lobby_id = None
-            if not lob.members:
-                LOBBIES.pop(lob.id, None)
-            else:
-                # avisa quem ficou que o jogador saiu (3001); se o host saiu, novo host (3004)
-                for pid in lob.members:
-                    await push_to(pid, "lobby", 3001, lobbyId=lob.id, pid=left_pid)
-                if lob.host == left_pid:
-                    lob.host = lob.members[0]
-                    for pid in lob.members:
-                        await push_to(pid, "lobby", 3004, lobbyId=lob.id, hostPid=lob.host)
-        p.lobby_id = None
+    if conn.player:
+        await sai_da_sala(conn.player)
     return ok(req)
 
 async def lob_push(lob, code, **fields):
@@ -338,19 +348,49 @@ def _cur_lobby(conn):
     p = conn.player
     return (p, LOBBIES.get(p.lobby_id) if p and p.lobby_id else None)
 
+# Fila de luta: só os DOIS PRIMEIROS lutam (GetUsersForMatch no jogo); os outros esperam a vez. No fim, quem perdeu manda
+# /lobby/match/finish com o próprio pid em pidToExclude e vai para o fim da fila; quem ganhou fica.
+def fim_da_luta(lob, n):
+    if lob.lutas.pop(n, None):
+        for e in lob.queues[n]["0"]:
+            e["ready"] = False
+
+def tira_da_fila(lob, pid):
+    ent = lob.find_entry(pid)
+    if not ent:
+        return None
+    n, sub, e = ent
+    lob.queues[n][sub].remove(e)
+    if pid in lob.lutas.get(n, ((), 0))[0]:
+        fim_da_luta(lob, n)
+    return n
+
+async def tenta_comecar(lob, n):
+    dois = lob.queues[n]["0"][:2]
+    if n in lob.lutas or len(dois) < 2 or not all(x["ready"] for x in dois):
+        return
+    mid = "BFTG@0:" + str(uuid.uuid4())
+    pids = [x["pid"] for x in dois]
+    lob.lutas[n] = (pids, time.monotonic())
+    log("MATCH START %s fila %d pids=%s" % (mid, n, pids))
+    # arenaServerInfo VAZIO, como no oficial: a arena vem depois, pelo login_bftg.py
+    await lob_push(lob, 3052, lobbyId=lob.id, matchId=mid, matchPidList=pids,
+                   matchQueueNum=n, arenaServerInfo={})
+
 async def h_match_join(conn, req):
+    """Entra na fila; se já estava em uma (/leaveAndJoin também cai aqui), vai para o fim."""
     p, lob = _cur_lobby(conn)
     if not lob:
         o = ok(req); o["result"] = 1; o["error"] = {"num": 404, "text": "no lobby"}; return o
     qn = int(req.get("matchQueueNum", 0)); sm = int(req.get("spectateMode", 0))
-    ent = lob.find_entry(p.pid)
-    if ent:
-        lob.queues[ent[0]][ent[1]].remove(ent[2])
+    velha = tira_da_fila(lob, p.pid)
     lob.queues.setdefault(qn, {"0": [], "1": []})
     lob.queues[qn]["0"].append({"pid": p.pid, "ready": False, "spectateMode": sm})
     log("MATCH/JOIN %s fila %d" % (p.display, qn))
     await conn.send(ok(req))
-    await lob_push(lob, 3050, lobbyId=lob.id, matchQueues=lob.queues_json(qn))
+    for n in sorted({qn, qn if velha is None else velha}):
+        await lob_push(lob, 3050, lobbyId=lob.id, matchQueues=lob.queues_json(n))
+        await tenta_comecar(lob, n)
     return None
 
 async def h_match_ready(conn, req):
@@ -362,16 +402,37 @@ async def h_match_ready(conn, req):
     if not ent:
         return None
     n, sub, e = ent
+    # "pronto" de quem estava lutando há um tempo: a luta acabou sem ninguém mandar o /finish
+    pids, desde = lob.lutas.get(n, ((), 0))
+    if p.pid in pids and time.monotonic() - desde > 15:
+        fim_da_luta(lob, n)
+        await lob_push(lob, 3050, lobbyId=lob.id, matchQueues=lob.queues_json(n))
     e["ready"] = True
     await lob_push(lob, 3051, lobbyId=lob.id, pid=p.pid, ready=True)
-    lst = lob.queues[n]["0"]
-    if len(lst) >= 2 and all(x["ready"] for x in lst):
-        mid = "BFTG@0:" + str(uuid.uuid4())
-        pids = [x["pid"] for x in lst]
-        log("MATCH START %s fila %d pids=%s" % (mid, n, pids))
-        # arenaServerInfo VAZIO: a luta é P2P entre os clientes (como no oficial)
-        await lob_push(lob, 3052, lobbyId=lob.id, matchId=mid, matchPidList=pids,
-                       matchQueueNum=n, arenaServerInfo={})
+    await tenta_comecar(lob, n)
+    return None
+
+async def h_match_cancel_ready(conn, req):
+    p, lob = _cur_lobby(conn)
+    await conn.send(ok(req))
+    ent = lob.find_entry(p.pid) if lob else None
+    if not ent:
+        return None
+    n, sub, e = ent
+    if p.pid in lob.lutas.get(n, ((), 0))[0]:      # o jogo cancela sozinho quando a luta não consegue abrir
+        lob.lutas.pop(n)
+    e["ready"] = False
+    log("MATCH/CANCELA PRONTO %s" % p.display)
+    await lob_push(lob, 3051, lobbyId=lob.id, pid=p.pid, ready=False)
+    return None
+
+async def h_match_spectate(conn, req):
+    p, lob = _cur_lobby(conn)
+    await conn.send(ok(req))
+    ent = lob.find_entry(p.pid) if lob else None
+    if ent:
+        ent[2]["spectateMode"] = int(req.get("spectateMode", 0))
+        await lob_push(lob, 3050, lobbyId=lob.id, matchQueues=lob.queues_json(ent[0]))
     return None
 
 async def h_match_finish(conn, req):
@@ -383,9 +444,16 @@ async def h_match_finish(conn, req):
     if not ent:
         return None
     n = ent[0]; lst = lob.queues[n]["0"]
+    pids = list(lob.lutas[n][0]) if n in lob.lutas else [x["pid"] for x in lst[:2]]
+    if p.pid not in pids:
+        return None
+    lob.lutas.pop(n, None)
     for e in lst:
         e["ready"] = False
-    pids = [x["pid"] for x in lst]
+    # sem ninguém esperando, o oficial deixava a ordem como estava
+    sai = next((e for e in lst[:2] if e["pid"] == req.get("pidToExclude")), None)
+    if sai and len(lst) > 2:
+        lst.remove(sai); lst.append(sai)
     await lob_push(lob, 3050, lobbyId=lob.id, matchQueues=lob.queues_json(n))
     await lob_push(lob, 3053, lobbyId=lob.id, matchQueueNum=n, matchPidList=pids, matchData=None)
     return None
@@ -394,12 +462,10 @@ async def h_match_leave(conn, req):
     p, lob = _cur_lobby(conn)
     if not lob:
         return ok(req)
-    ent = lob.find_entry(p.pid)
-    n = ent[0] if ent else 0
-    if ent:
-        lob.queues[ent[0]][ent[1]].remove(ent[2])
+    n = tira_da_fila(lob, p.pid) or 0
     await conn.send(ok(req))
     await lob_push(lob, 3050, lobbyId=lob.id, matchQueues=lob.queues_json(n))
+    await tenta_comecar(lob, n)
     return None
 
 async def h_ping(conn, req):
@@ -425,6 +491,9 @@ HANDLERS = {
     "/lobby/match/set/ready": h_match_ready,
     "/lobby/match/finish": h_match_finish,
     "/lobby/match/leave": h_match_leave,
+    "/lobby/match/leaveAndJoin": h_match_join,
+    "/lobby/match/cancel/ready": h_match_cancel_ready,
+    "/lobby/match/set/spectate": h_match_spectate,
     "/ping": h_ping,
 }
 
@@ -472,14 +541,10 @@ async def handle_conn(reader, writer, kind):
     finally:
         p = conn.player
         if p:
-            if p.lobby_id:
-                lob = LOBBIES.get(p.lobby_id)
-                if lob:
-                    lob.remove(p.pid)
-                    if not lob.members:
-                        LOBBIES.pop(lob.id, None)
             if p.conns.get(kind) is conn:
                 p.conns.pop(kind, None)
+                if kind == "lobby":
+                    await sai_da_sala(p)
             if not p.conns:
                 PLAYERS.pop(p.pid, None)
         try: writer.close()
