@@ -13,9 +13,12 @@ def pede(porta, cam, d):
     return json.loads(urllib.request.urlopen(q, timeout=5).read())
 
 
-def nova(i, nome):
-    n = pede(25001, "/auth/get_pid", {"channel": "psn", "channel_id": str(i)})["data"]
-    l = pede(25001, "/auth/login", {"pid": n["pid"], "login_key": n["login_key"], "device_id": f"dev{i}", "market": "psn"})["data"]
+def nova(i, nome, m="psn"):
+    n = pede(25001, "/auth/get_pid", {"channel": m, "channel_id": str(i)})["data"]
+    l = pede(25001, "/auth/login", {"pid": n["pid"], "login_key": n["login_key"], "device_id": f"dev{i}", "market": m})["data"]
+    if m == "nsa":
+        k = pede(25001, "/platform/nintendo/token_check", {"pid": n["pid"], "access_token": l["access_token"], "channel": m, "channel_id": str(i), "params": {"token": "x"}})
+        confere("Switch liberado para o online", k.get("result") == 0 and k["data"].get("multiplayer_allowed") is True)
     return pede(7081, "/signup", {"gameTitle": "BFTG", "gameAccessToken": l["access_token"], "platformTag": nome, "deviceId": f"dev{i}"})
 
 
@@ -35,7 +38,7 @@ async def entra(c):
 
 
 async def main():
-    x, y = nova(1, "Um"), nova(2, "Dois"); a, b = await entra(x), await entra(y)
+    x, y = nova(1, "Um"), nova(2, "Dois", "nsa"); a, b = await entra(x), await entra(y)
     confere("contas novas entram nas salas e nas mensagens", all(q[k].get("connected") and q[k]["account"]["pid"] == c["pid"] for q, c in ((a, x), (b, y)) for k in (2, 5)))
     await envia(a[1], {"lobbyName": "S", "hostDisplayName": "Um", "maxPlayers": 8, "numOfMatches": 4, "playerData": "a", "path": "/lobby/create", "counter": 2,
                        "settings": [{"name": "publicSlots", "type": 1, "value": 7}, {"name": "hasPassword", "type": 1, "value": 0}]})

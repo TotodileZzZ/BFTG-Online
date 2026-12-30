@@ -52,6 +52,11 @@ try:
     ch = c1.get("loginKey") or ""; confere("cadastro nas salas da conta nova", st == 200 and len(ch) == 64 and c1["accessToken"] and c1["pid"] and len(c1["domainList"]) == 2)
     st, c2 = pede(7081, "/signup", {"gameTitle": "BFTG", "gameAccessToken": n2["data"]["access_token"], "platformTag": "Novo", "deviceId": "outro"}); confere("cadastro repetido: mesma conta e mesma chave", (c2.get("pid"), c2.get("loginKey")) == (c1.get("pid"), ch))
     st, c3 = pede(7081, "/login", {"loginkey": ch, "platformTag": "Novo", "deviceId": "x" * 40}); confere("entrada depois do cadastro: mesma conta", st == 200 and c3["pid"] == c1["pid"])
+    st, c4 = pede(7081, "/login", {"loginkey": ch, "platformTag": "Novo", "deviceId": "aparelho-que-mudou"}); confere("Switch: entra pela chave com outro aparelho", st == 200 and c4["pid"] == c1["pid"])
+    for nome, d in (("vazio", {"deviceId": ""}), ("ausente", {}), ("nulo", {"deviceId": None})):
+        st, c5 = pede(7081, "/login", {"loginkey": ch, "platformTag": "Novo", **d}); confere(f"Switch: entra pela chave com aparelho {nome}", st == 200 and c5.get("pid") == c1["pid"])
+    confere("sem chave e sem aparelho: recusado", pede(7081, "/login", {"loginkey": "", "deviceId": ""})[0] == 401)
+    confere("chave falsa com outro aparelho: recusado", pede(7081, "/login", {"loginkey": "0" * 64, "deviceId": "aparelho-que-mudou"})[0] == 401)
     confere("cadastro com sessao falsa: recusado", pede(7081, "/signup", {"gameTitle": "BFTG", "gameAccessToken": "mentira", "deviceId": "x" * 40})[0] == 401)
     confere("cadastro sem sessao: recusado", pede(7081, "/signup", {"gameTitle": "BFTG", "deviceId": "x" * 40})[0] == 401)
     st, n3 = pede(25001, "/platform/get_pids", {**req["/platform/get_pids"], "platform_ids": ["1", "2"]}); confere("acha amigo da Steam", n3.get("data") == {"1": np["pid"]})

@@ -21,3 +21,5 @@ cert/
 # contas dos jogadores
 *.db
 *.db-*
+# arquivos do jogo tirados do Switch
+/switch/

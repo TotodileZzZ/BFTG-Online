@@ -1,21 +1,22 @@
 # BFTG-Online: servidor próprio de online para Power Rangers: Battle for the Grid
 
 Servidor de fãs que substitui o backend oficial da **nWay** no *Power Rangers: Battle for the Grid*
-(que **fecha em 31/12/2026**), para jogar o online entre amigos no **PS4**, no **PS5** e no **PC (Steam)**, com **crossplay**.
+(que **fecha em 31/12/2026**), para jogar o online entre amigos no **PS4**, no **PS5**, no **Nintendo Switch** e no
+**PC (Steam)**, com **crossplay**.
 
 > Projeto pessoal, para consoles com jailbreak e cópias próprias. Não inclui o jogo nem libera DLC.
 > Só refaz o protocolo de rede para preservar o modo online.
 
-## Situação (29/12/2026)
+## Situação (30/12/2026)
 
-| | PC (Steam) | PS4 (GoldHEN) | PS5 (nexHEN, sem PSN) |
-|---|---|---|---|
-| Login, perfil e progresso | ✅ | ✅ | ✅ |
-| Salas (criar, procurar, entrar) | ✅ | ✅ | ✅ |
-| Luta por sala | ✅ com o PS4 | ✅ com o PC e o PS5 | ✅ com o PS4 |
-| Ranqueada | ✅ com o PS4 | ✅ com o PC e o PS5 | ✅ com o PS4 |
-| Classificação de 3 lutas | ✅ | ✅ | falta testar |
-| Placar e perfil | ✅ | ✅ | ✅ |
+| | PC (Steam) | PS4 (GoldHEN) | PS5 (nexHEN, sem PSN) | Switch (Atmosphère) |
+|---|---|---|---|---|
+| Login, perfil e progresso | ✅ | ✅ | ✅ | ✅ |
+| Salas (criar, procurar, entrar) | ✅ | ✅ | ✅ | ✅ criou a sala |
+| Luta por sala | ✅ com o PS4 e o Switch | ✅ com o PC e o PS5 | ✅ com o PS4 | ✅ com o PC |
+| Ranqueada | ✅ com o PS4 | ✅ com o PC e o PS5 | ✅ com o PS4 | falta testar |
+| Classificação de 3 lutas | ✅ | ✅ | falta testar | falta testar |
+| Placar e perfil | ✅ | ✅ | ✅ | falta testar |
 
 Nada disso passa pela nWay. Testado com a versão **2.9.2** do jogo.
 
@@ -51,7 +52,7 @@ python3 -X utf8 -u login_bftg.py --banco copia.db --inicio 1798570317
 ## Como funciona
 1. O jogo pede `/auth/version` ao endereço que está no `global-metadata.dat`. O oficial é HTTPS e o jogo recusa
    certificado próprio, então o plugin entrega uma **cópia desse arquivo com o nosso endereço em HTTP**.
-   O arquivo do jogo não muda.
+   O arquivo do jogo não muda. No Switch não há plugin: a cópia vai no cartão SD, pelo LayeredFS do Atmosphère.
 2. O nosso login responde com o resto dos endereços, usando o mesmo IP pelo qual o jogo chegou. Por isso funciona na
    rede de casa e no ZeroTier sem configurar nada, e **não precisa de DNS nem de `hosts`**.
 3. As lutas (sala e ranqueada) passam pela **arena**, que repassa os golpes de um jogador para o outro.
@@ -120,6 +121,28 @@ Não precisa de conta na PSN, de DNS nem de atualizar o console.
 O plugin responde no lugar da PSN só dentro do jogo. O nome é o do usuário do PS5, e o número da conta é sorteado na primeira
 vez e guardado em `/data/GoldHEN/BFTG/conta_<usuário>.txt`. **Não apague esse arquivo**: sem ele, o console vira um jogador novo.
 
+## Nintendo Switch (Atmosphère)
+Testado com o título `0100E1E00CF1A000` na atualização **2.9.2**. Não tem plugin: é um arquivo só, no cartão SD, e o jogo
+instalado não muda. O arquivo sai da **sua** cópia do jogo; ele não está aqui e não serve o do PC.
+1. No nxdumptool, abra a atualização 2.9.2 do jogo em `nca / nca fs dump options`, escolha **`Program #0`** e a parte RomFS
+   (em `use base/patch title`, o jogo base). Com `browse nca fs section`, copie só
+   `Data/Managed/Metadata/global-metadata.dat`.
+2. No PC, faça a cópia com o IP do seu servidor:
+   ```
+   python -X utf8 tools/trocar_endereco.py global-metadata.dat novo.dat http://IP_DO_SERVIDOR:25000
+   ```
+3. Com o jogo fechado, copie o `novo.dat` para o cartão SD, com este nome e nesta pasta:
+   `/atmosphere/contents/0100E1E00CF1A000/romfs/Data/Managed/Metadata/global-metadata.dat`
+4. Abra o jogo e entre no online.
+
+Para voltar ao normal, apague a pasta `/atmosphere/contents/0100E1E00CF1A000`. Se o IP do servidor mudar, repita os passos 2 e 3.
+
+O jogo ainda pede ao sistema do console a confirmação da conta. O teste foi feito em um console que usa um servidor de contas
+próprio, e não o da Nintendo. **Não use em um console conectado à Nintendo**: há risco de banimento.
+
+Duas coisas são só do Switch, e o servidor já trata: antes do casual, da ranqueada e das salas o jogo pergunta se a conta pode
+jogar online (`/platform/nintendo/token_check`), e a entrada nas salas é reconhecida pela chave do cadastro, não pelo aparelho.
+
 ## Trazer a conta oficial (só até 31/12/2026)
 O `capture_login.py` fica entre o jogo e a nWay e grava o login; o `tools/importar_conta.py` leva o nível, os heróis e o
 progresso para o `contas.db`:
@@ -150,6 +173,6 @@ O gravador pede um certificado qualquer em `cert/`:
 | `tools/teste_login.py`, `tools/teste_temporada.py`, `tools/teste_conta_nova.py`, `tools/test_client.py` | Testes sem o jogo |
 | `tools/ver_login.py`, `tools/ver_arena.py` | Resumem as gravações |
 | `tools/desapontar_login.cmd`, `tools/desapontar_steam.cmd` | Limpam as linhas antigas do `hosts` |
-| `tools/apontar_steam_*.cmd`, `tools/instalar-dns-bftg.sh`, `tools/trocar_endereco.py` | Jeito antigo, por `hosts`, DNS ou troca do arquivo. Só para gravar o oficial |
+| `tools/apontar_steam_*.cmd`, `tools/instalar-dns-bftg.sh`, `tools/trocar_endereco.py` | Jeito antigo, por `hosts`, DNS ou troca do arquivo. Só para gravar o oficial (o `trocar_endereco.py` também prepara o arquivo do Switch) |
 
-Os IPs `192.168.3.x` nos scripts são da minha rede: troque pelos da sua.
+Os IPs `192.168.x.x` nos scripts são da minha rede: troque pelos da sua.

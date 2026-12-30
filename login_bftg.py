@@ -248,22 +248,34 @@ def p_login(p):
         t = secrets.token_urlsafe(48)
         p.b.grava("DELETE FROM sessoes WHERE vista<?", int(time.time()) - SESSAO_VALE)
         p.b.grava("INSERT INTO sessoes VALUES(?,?,?,?,?)", sha(t), pid, texto(p.c.get("device_id"), 128), p.ip, int(time.time()))
-        merc = texto(p.c.get("market"), 12).lower(); d = p.b.dados(pid)
+        merc = texto(p.c.get("market"), 16).lower(); d = p.b.dados(pid)
         mudou = nivelar(d) | encurtar(d)
         if merc and d.get("mercado") != merc: d["mercado"] = merc; mudou = True
         if mudou: p.b.salvar(pid, d)
-    log(f"LOGIN {pid[:3]}... {texto(p.c.get('market'), 12)} {texto(p.c.get('version'), 20)} de {p.ip}")
+    log(f"LOGIN {pid[:3]}... {texto(p.c.get('market'), 16)} {texto(p.c.get('version'), 20)} de {p.ip}")
     return {"result": 0, "data": {"access_token": t, "compatible_patch_version": -1, "login_key": chave,
             "need_update_nwayplay_login_key": False, "nwayplay_link": False, "nwayplay_login_key": "", "pid": pid,
             "server_time": int(time.time())}}
 
 
+def chave_salas(p, pid_nway): return hmac.new(p.b.segredo, b"salas:" + pid_nway.encode(), hashlib.sha256).hexdigest()
+
+
+def dono_da_chave(p):
+    """Conta dona da loginKey que nos demos no cadastro das salas (o jogo devolve em 'loginkey')."""
+    ch = p.c.get("loginkey") or p.c.get("loginKey")
+    if not (isinstance(ch, str) and re.fullmatch(r"[0-9a-f]{64}", ch)): return None
+    for pid, pn in p.b.todos("SELECT pid, pid_nway FROM contas"):
+        if pn and hmac.compare_digest(chave_salas(p, pn), ch): return (pid,)
+
+
 def p_nway_login(p):
-    """O jogo nao manda o pid na entrada das salas; quem entrou e achado pelo aparelho que acabou de passar pelo /auth/login."""
+    """O jogo nao manda o pid na entrada das salas; quem entrou e achado pela chave do cadastro ou, sem ela, pelo aparelho
+    que acabou de passar pelo /auth/login. No Switch so a chave serve: o aparelho nao bate com o do login."""
     ap, tj = texto(p.c.get("deviceId"), 128), p.c.get("gameAccessToken")
     if isinstance(tj, str) and tj: r = p.b.um("SELECT pid FROM sessoes WHERE token=? AND vista>?", sha(tj), int(time.time()) - SESSAO_VALE)
-    else: r = p.b.um("SELECT pid FROM sessoes WHERE aparelho=? AND ip=? AND vista>? ORDER BY vista DESC", ap, p.ip, int(time.time()) - 86400) if ap else None
-    if not r: raise Erro(401, "nenhum login recente desse aparelho")
+    else: r = dono_da_chave(p) or (p.b.um("SELECT pid FROM sessoes WHERE aparelho=? AND ip=? AND vista>? ORDER BY vista DESC", ap, p.ip, int(time.time()) - 86400) if ap else None)
+    if not r: raise Erro(401, f"nenhum login recente desse aparelho (chave de {len(texto(p.c.get('loginkey'), 999))} letras, aparelho de {len(ap)})")
     pid = r[0]; pid_nway, etiqueta, criada = p.b.um("SELECT pid_nway, etiqueta, criada FROM contas WHERE pid=?", pid)
     d = p.b.dados(pid); nome = texto(p.c.get("platformTag"), 32) or d["profile"]["name"] or "Ranger"
     if not d["profile"]["name"]: d["profile"]["name"] = nome; p.b.salvar(pid, d)
@@ -282,7 +294,7 @@ def p_nway_cadastro(p):
     jogo guarda no save; dali em diante ele usa /login. Lido no codigo do jogo: o oficial nunca foi gravado fazendo isto."""
     if not isinstance(p.c.get("gameAccessToken"), str): raise Erro(401, "cadastro sem a sessao do jogo")
     r = p_nway_login(p)
-    return dict(r, path="/signup", loginKey=hmac.new(p.b.segredo, b"salas:" + r["pid"].encode(), hashlib.sha256).hexdigest())
+    return dict(r, path="/signup", loginKey=chave_salas(p, r["pid"]))
 
 
 def p_sync(p):
@@ -561,6 +573,8 @@ COM_SESSAO = {
     "/user/sync_client_data": p_sync, "/user/get_user": p_get_user, "/user/edit_profile": p_edit_profile,
     "/user/inspect": p_inspect, "/user/set_crossplay": p_crossplay, "/leaderboard/get_leaderboard": p_placar,
     "/platform/get_pids": p_get_pids, "/platform/get_platform_ids": lambda p: p.ok({}), "/analytics/add": lambda p: p.ok(),
+    # Switch: o jogo so libera casual, ranqueada e salas se vier multiplayer_allowed (lido no codigo do jogo)
+    "/platform/nintendo/token_check": lambda p: p.ok({"multiplayer_allowed": True}),
     # nao da pra confirmar compras aqui, entao so o jogo base: quem tem DLC continua sendo reconhecido pela propria loja
     "/platform/verify_dlc": lambda p: p.ok({"owned_list": [JOGO_BASE]}),
 }
